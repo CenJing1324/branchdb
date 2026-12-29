@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/branchdb-storage",
+    "crates/branchdb-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+authors = ["BranchDB Contributors"]
+repository = "https://github.com/CenJing1324/branchdb"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

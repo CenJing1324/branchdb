@@ -1,0 +1,6 @@
+/target
+*.bdb
+*.bdb-wal
+Cargo.lock
+.DS_Store
+Thumbs.db
