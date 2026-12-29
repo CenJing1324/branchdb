@@ -48,9 +48,10 @@ BranchDB aims to be for **embedded AI multi-model & branchable state** what **SQ
 ```text
 branchdb/
 ├── crates/
-│   ├── branchdb-storage/   # M1: Single-file CoW B+Tree, Dual Meta Pages, CRC32C, MVCC, Branch/Diff/Merge/GC
-│   ├── branchdb-core/      # M2: Document Store, Secondary Indexes, Property Graph, CJK/EN BM25 FTS, Filter Pushdown
-│   └── branchdb-cli/       # Git-like CLI for KV, Branching, Documents, Full-Text Search, and Graph Traversal
+│   ├── branchdb-storage/   # M1 & M4: Single-file CoW B+Tree, Dual Meta Pages, CRC32C WAL, MVCC, Branch/Diff/Merge/GC
+│   ├── branchdb-core/      # M2 & M3: Documents, Secondary Indexes, Property Graph, BM25 FTS, Persistent HNSW, GraphRAG Hybrid Search
+│   ├── branchdb-mcp/       # M4: Native MCP Server (stdio JSON-RPC 2.0) exposing 13 AI Agent tools
+│   └── branchdb-cli/       # Git-like CLI for KV, Branching, Documents, Full-Text, Vector, Hybrid & Graph queries
 ```
 
 ---
@@ -59,13 +60,14 @@ branchdb/
 
 - **[Architecture Design](docs/ARCHITECTURE.md)** — Single-file CoW storage layout, dual Meta Page crash recovery, unified multi-model keyspace, and O(Δ) structural-sharing diff.
 - **[Development Roadmap & Plan](docs/ROADMAP.md)** — Detailed Milestone 1–5 engineering plan, task checklist, and acceptance criteria.
+- **[AI Agent MCP Server Guide](docs/MCP_GUIDE.md)** — Connect `branchdb-mcp` directly to Claude Code, Gemini CLI, and Cursor.
 
 ## Roadmap
 
 - [x] **M1 (`branchdb-storage`)**: Single-file 4 KiB page manager, CRC32C checksums, crash-safe Dual Meta Page commits, CoW B+Tree + overflow pages, MVCC snapshots & time travel, O(1) branching, O(Δ) structural-sharing diff, 3-way merge, reachability GC.
 - [x] **M2 (`branchdb-core`)**: Schema-less JSON/CBOR-like Document Store, order-preserving scalar secondary indexes, Property Graph (Out/In adjacency + BFS k-hop traversal), zero-dictionary CJK + English tokenizer, and transactional BM25 full-text search.
 - [x] **M3 (`branchdb-core` + `branchdb-cli`)**: Vector storage (F32 / SQ8), 4-way unrolled distance kernels (Cosine/Dot/L2), persistent transactional HNSW inside CoW B+Tree pages (`Recall@10 >= 0.95`), and 4-Model Hybrid Search (`Filter + BM25 + HNSW + GraphRAG + RRF`).
-- [ ] **M4**: Native MCP Server (`branchdb-mcp`) for AI Agents + Group-Commit WAL + Benchmarks.
+- [x] **M4 (`branchdb-mcp` + WAL + Benchmarks)**: Native MCP Server (13 AI Agent tools over stdio JSON-RPC 2.0), append-only CRC32C WAL with torn-tail recovery & checkpointing, and reproducible release benchmark suite (`cargo run --release --example bench -p branchdb-core`).
 - [ ] **M5**: Python bindings via PyO3 (`pip install branchdb`) + lightweight SQL query layer.
 
 ---
@@ -74,7 +76,19 @@ branchdb/
 
 ```powershell
 cargo test --workspace
+cargo run --release --example bench -p branchdb-core
 ```
+
+### Measured Local Benchmarks (`--release`, single-file `.bdb`)
+
+| Operation | Result |
+| :--- | :--- |
+| O(1) Zero-Copy Branch Creation | **64.4 µs** (0 bytes copied) |
+| O(Δ) Structural-Sharing Diff (5 / 10,000 keys) | **358.6 µs** (18 pages visited, 317 subtrees skipped) |
+| CoW B+Tree Bulk Write / Point Get (10k keys) | **18.9k keys/s** write · **27.1k gets/s** read |
+| CJK + English BM25 Full-Text Search (1k docs) | **1.08 ms / query** |
+| Persistent CoW HNSW Search (1k × 64d SQ8) | **25.0 ms / query** · **Recall@10 = 99.7%** |
+| 4-Model GraphRAG Hybrid Search (RRF) | **31.7 ms / query** |
 
 ### Multi-Model + Branching CLI Demo
 

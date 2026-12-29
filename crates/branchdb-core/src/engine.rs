@@ -56,6 +56,18 @@ impl BranchDb {
         self.storage.set_sync_on_commit(sync);
     }
 
+    pub fn set_wal_mode(&self, enabled: bool) -> Result<()> {
+        Ok(self.storage.set_wal_mode(enabled)?)
+    }
+
+    pub fn set_wal_checkpoint_threshold(&self, commits: usize) {
+        self.storage.set_wal_checkpoint_threshold(commits);
+    }
+
+    pub fn checkpoint(&self) -> Result<usize> {
+        Ok(self.storage.checkpoint()?)
+    }
+
     /// Access the underlying low-level CoW KV storage engine directly if needed.
     pub fn storage(&self) -> &Database {
         &self.storage

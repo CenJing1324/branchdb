@@ -1,0 +1,18 @@
+[package]
+name = "branchdb-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Native Model Context Protocol (MCP) server exposing BranchDB's zero-copy branching and 4-model GraphRAG memory directly to AI Agents."
+
+[[bin]]
+name = "branchdb-mcp"
+path = "src/main.rs"
+
+[dependencies]
+branchdb-core = { path = "../branchdb-core" }
+
+[lints]
+workspace = true

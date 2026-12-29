@@ -65,23 +65,23 @@ This document is the living execution plan for BranchDB. All upcoming milestones
 
 ---
 
-## Milestone 4: AI-Agent Native Layer (MCP Server + Write Throughput + Benchmarks) — 🔜 Next
+## Milestone 4: AI-Agent Native Layer (MCP Server + WAL + Benchmarks) — ✅ Completed
 
-**Crate(s)**: `branchdb-mcp`, `branchdb-storage` (WAL / group-commit), `benches/`
+**Crate(s)**: `branchdb-mcp`, `branchdb-storage` (`wal.rs`), `branchdb-core/examples/bench.rs`, `docs/MCP_GUIDE.md`
 
 ### Tasks
-- [ ] **M4.1 Native MCP Server (`branchdb-mcp`)**
-  - JSON-RPC 2.0 over `stdio` implementing Model Context Protocol (MCP)
-  - Expose ready-to-use Agent tools: `memory_put`, `memory_get`, `memory_delete`, `memory_hybrid_search`, `graph_link`, `graph_traverse`, `branch_create`, `branch_list`, `branch_diff`, `branch_merge`, `branch_rollback`
-  - Ready-to-copy config snippets for Claude Code, Gemini CLI, and Cursor
-- [ ] **M4.2 High-Concurrency Write Path**
-  - Optional append-only Group-Commit WAL (`*.bdb-wal`) with checkpointing to main `.bdb` file for high-frequency concurrent agent writes
-- [ ] **M4.3 Reproducible Benchmark Suite**
-  - Throughput & latency benchmarks: CoW CRUD, O(1) branch creation, O(Δ) diff vs full scan, BM25 latency, HNSW recall/QPS, hybrid search latency, and memory footprint comparison
+- [x] **M4.1 Native MCP Server (`branchdb-mcp`)**
+  - Zero-dependency JSON-RPC 2.0 over `stdio` implementing Model Context Protocol (MCP)
+  - Expose 13 ready-to-use Agent tools: `memory_put`, `memory_get`, `memory_delete`, `memory_hybrid_search`, `graph_link`, `graph_unlink`, `graph_traverse`, `branch_create`, `branch_list`, `branch_log`, `branch_diff`, `branch_merge`, `branch_rollback`
+  - Ready-to-copy config guide in `docs/MCP_GUIDE.md` for Claude Code, Gemini CLI, and Cursor
+- [x] **M4.2 High-Concurrency Write Path (CRC32C WAL & Checkpointing)**
+  - Append-only CRC32C Write-Ahead Log (`<db>.bdb-wal`) with automatic crash replay, torn-tail resilience, and periodic/explicit `checkpoint()`
+- [x] **M4.3 Reproducible Benchmark Suite**
+  - `cargo run --release --example bench -p branchdb-core`: CoW bulk/point throughput, O(1) branch latency, O(Δ) structural diff pruning, WAL vs direct sync speedup, BM25 latency, SQ8 HNSW Recall@10 & QPS, and 4-model GraphRAG latency
 
 ---
 
-## Milestone 5: Ecosystem Distribution (Python Bindings + Lightweight SQL + v0.2 Launch)
+## Milestone 5: Ecosystem Distribution (Python Bindings + Lightweight SQL + v0.2 Launch) — 🔜 Next
 
 **Crate(s)**: `bindings/python` (PyO3 + `maturin`), optional `branchdb-sql`
 

@@ -176,6 +176,17 @@ impl Pager {
         self.sync_on_commit = sync;
     }
 
+    pub fn sync_on_commit(&self) -> bool {
+        self.sync_on_commit
+    }
+
+    /// Force an `fsync` on the main `.bdb` database file (used by WAL checkpointing).
+    pub fn sync_file(&self) -> Result<()> {
+        let file = self.file.lock().unwrap();
+        file.sync_data()?;
+        Ok(())
+    }
+
     #[inline]
     pub fn meta(&self) -> MetaPage {
         self.meta
@@ -191,6 +202,17 @@ impl Pager {
         &mut self,
         dirty_pages: HashMap<PageId, Vec<u8>>,
         new_meta: MetaPage,
+    ) -> Result<()> {
+        self.commit_write_buffer_with_sync(dirty_pages, new_meta, self.sync_on_commit)
+    }
+
+    /// Flush dirty pages and flip the Meta Page with explicit `sync` control (used by WAL mode
+    /// where durability is guaranteed by the synced WAL frame until checkpoint).
+    pub fn commit_write_buffer_with_sync(
+        &mut self,
+        dirty_pages: HashMap<PageId, Vec<u8>>,
+        new_meta: MetaPage,
+        sync: bool,
     ) -> Result<()> {
         debug_assert!(new_meta.tx_id > self.meta.tx_id);
 
@@ -211,7 +233,7 @@ impl Pager {
                 file.write_all(&buf)?;
                 cache.insert(pid, Arc::new(buf));
             }
-            if self.sync_on_commit {
+            if sync {
                 file.sync_data()?;
             }
 
@@ -222,7 +244,7 @@ impl Pager {
             let meta_bytes = new_meta.encode(self.page_size);
             file.seek(SeekFrom::Start(meta_offset))?;
             file.write_all(&meta_bytes)?;
-            if self.sync_on_commit {
+            if sync {
                 file.sync_data()?;
             }
         }

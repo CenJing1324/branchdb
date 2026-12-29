@@ -305,3 +305,73 @@ fn gc_prunes_deleted_branch_commits_and_reuses_reclaimed_pages() {
     assert_eq!(snap.get(b"keep").unwrap().as_deref(), Some(b"alive".as_slice()));
     assert_eq!(snap.get(b"after_gc").unwrap().as_deref(), Some(b"reused".as_slice()));
 }
+
+#[test]
+fn wal_mode_checkpoint_and_crash_recovery_with_torn_tail() {
+    use branchdb_storage::wal::{WalFrame, WalOp, WalWriter, wal_path_for};
+
+    let tmp = TempDbPath::new("wal_recovery");
+    let wal_path = wal_path_for(&tmp.path);
+    let _ = fs::remove_file(&wal_path);
+
+    let last_durable_tx;
+    {
+        let db = Database::open(&tmp.path).unwrap();
+        db.set_wal_checkpoint_threshold(10);
+        db.set_wal_mode(true).unwrap();
+
+        db.put(DEFAULT_BRANCH, b"k1", b"v1", "wal commit 1").unwrap();
+        db.put(DEFAULT_BRANCH, b"k2", b"v2", "wal commit 2").unwrap();
+        let flushed = db.checkpoint().unwrap();
+        assert_eq!(flushed, 2);
+        last_durable_tx = db.stats().unwrap().tx_id;
+    }
+
+    // Simulate power failure where 2 newer commits were synced to `-wal` (plus a torn half-written
+    // 3rd frame at EOF) before reaching the main `.bdb` Meta Page!
+    {
+        let mut writer = WalWriter::new(&tmp.path);
+        writer
+            .append(
+                &WalFrame {
+                    tx_id: last_durable_tx + 1,
+                    branch: DEFAULT_BRANCH.to_string(),
+                    message: "replayed commit 3".to_string(),
+                    ops: vec![WalOp::Put(b"k3".to_vec(), b"recovered-v3".to_vec())],
+                },
+                true,
+            )
+            .unwrap();
+        writer
+            .append(
+                &WalFrame {
+                    tx_id: last_durable_tx + 2,
+                    branch: DEFAULT_BRANCH.to_string(),
+                    message: "replayed commit 4".to_string(),
+                    ops: vec![WalOp::Put(b"k1".to_vec(), b"updated-via-wal".to_vec())],
+                },
+                true,
+            )
+            .unwrap();
+
+        // Append torn garbage bytes at EOF (simulates mid-write crash).
+        let mut f = OpenOptions::new().append(true).open(&wal_path).unwrap();
+        f.write_all(b"BWAL\x99\x00\x00\x00half_written_garbage").unwrap();
+        f.sync_all().unwrap();
+    }
+
+    // Reopen must replay valid WAL frames #3 and #4, ignore the torn tail, and truncate WAL.
+    let db = Database::open(&tmp.path).unwrap();
+    let snap = db.snapshot(DEFAULT_BRANCH).unwrap();
+    assert_eq!(
+        snap.get(b"k1").unwrap().as_deref(),
+        Some(b"updated-via-wal".as_slice())
+    );
+    assert_eq!(snap.get(b"k2").unwrap().as_deref(), Some(b"v2".as_slice()));
+    assert_eq!(
+        snap.get(b"k3").unwrap().as_deref(),
+        Some(b"recovered-v3".as_slice())
+    );
+    assert_eq!(fs::metadata(&wal_path).unwrap().len(), 0);
+    let _ = fs::remove_file(&wal_path);
+}

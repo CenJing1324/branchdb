@@ -7,6 +7,7 @@ pub mod error;
 pub mod page;
 pub mod pager;
 pub mod vcs;
+pub mod wal;
 
 pub use btree::{DiffEntry, DiffStats};
 pub use db::{Database, DbStats, GcReport, Snapshot, WriteTxn};

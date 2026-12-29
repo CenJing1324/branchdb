@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use crate::btree::{
     DiffEntry, DiffStats, btree_collect_pages, btree_delete, btree_diff, btree_get, btree_put,
@@ -19,6 +19,7 @@ use crate::vcs::{
     list_all_commit_ids, now_ms, prefix_upper_bound, put_commit, reachable_commits,
     set_branch_head, validate_branch_name,
 };
+use crate::wal::{WalFrame, WalOp, WalWriter, read_valid_frames, wal_path_for};
 
 /// Statistics returned by `Database::stats()`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,19 +42,30 @@ pub struct GcReport {
     pub total_free_pages: usize,
 }
 
+struct WalState {
+    enabled: bool,
+    writer: WalWriter,
+    pending_commits: usize,
+    checkpoint_threshold: usize,
+}
+
 /// Single-file BranchDB storage engine.
 ///
 /// Uses a Single-Writer Multiple-Reader (SWMR) concurrency model:
 /// - Readers open lock-free MVCC `Snapshot`s pinned to immutable CoW root pages.
-/// - Writers serialize cleanly through `RwLock` and commit atomically via Dual Meta Pages.
+/// - Writers serialize cleanly through `RwLock` and commit atomically via Dual Meta Pages
+///   (or optional append-only CRC32C WAL with periodic checkpointing).
 pub struct Database {
     pager: Arc<RwLock<Pager>>,
+    wal: Mutex<WalState>,
 }
 
 impl Database {
     /// Open an existing `.bdb` file or initialize a new database with a `main` branch.
+    /// Automatically replays and checkpoints any durable un-checkpointed WAL frames.
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self> {
-        let (mut pager, is_new) = Pager::open(path)?;
+        let path_ref = path.as_ref();
+        let (mut pager, is_new) = Pager::open(path_ref)?;
 
         if is_new {
             // Bootstrap commit 1 (empty tree) and branch "main" -> commit 1.
@@ -83,14 +95,78 @@ impl Database {
             pager.commit_write_buffer(dirty_pages, meta)?;
         }
 
-        Ok(Self {
+        let wal_file_path = wal_path_for(path_ref);
+        let pending_frames = read_valid_frames(&wal_file_path)?;
+
+        let db = Self {
             pager: Arc::new(RwLock::new(pager)),
-        })
+            wal: Mutex::new(WalState {
+                enabled: false,
+                writer: WalWriter::new(path_ref),
+                pending_commits: 0,
+                checkpoint_threshold: 64,
+            }),
+        };
+
+        // Crash recovery: replay any WAL frames newer than the main `.bdb` Meta Page!
+        if !pending_frames.is_empty() {
+            let durable_tx_id = db.pager.read().unwrap().meta().tx_id;
+            for frame in pending_frames {
+                if frame.tx_id > durable_tx_id {
+                    let base = {
+                        let p = db.pager.read().unwrap();
+                        get_branch_head(&*p, p.meta().catalog_root, &frame.branch)?
+                    };
+                    if let Some(base_cid) = base {
+                        let ops = frame
+                            .ops
+                            .into_iter()
+                            .map(|op| match op {
+                                WalOp::Put(k, v) => WriteOp::Put(k, v),
+                                WalOp::Delete(k) => WriteOp::Delete(k),
+                            })
+                            .collect();
+                        db.commit_write_txn(&frame.branch, base_cid, ops, &frame.message)?;
+                    }
+                }
+            }
+            db.checkpoint()?;
+        }
+
+        Ok(db)
     }
 
     /// Enable or disable `fsync` on commit (defaults to `true`; disable only for ephemeral benchmarks).
     pub fn set_sync_on_commit(&self, sync: bool) {
         self.pager.write().unwrap().set_sync_on_commit(sync);
+    }
+
+    /// Enable or disable append-only CRC32C WAL mode (`<db>.bdb-wal`) for faster small commits.
+    ///
+    /// In WAL mode, each commit appends a single sequential frame + `fsync` to the WAL and
+    /// batches main `.bdb` `fsync`s every `checkpoint_threshold` commits (default 64).
+    pub fn set_wal_mode(&self, enabled: bool) -> Result<()> {
+        if !enabled {
+            self.checkpoint()?;
+        }
+        self.wal.lock().unwrap().enabled = enabled;
+        Ok(())
+    }
+
+    /// Set how many WAL commits accumulate before an automatic checkpoint flushes `.bdb` and truncates WAL.
+    pub fn set_wal_checkpoint_threshold(&self, commits: usize) {
+        self.wal.lock().unwrap().checkpoint_threshold = commits.max(1);
+    }
+
+    /// Durably sync the main `.bdb` file and truncate the companion `-wal` file.
+    pub fn checkpoint(&self) -> Result<usize> {
+        let mut wal = self.wal.lock().unwrap();
+        let pager = self.pager.read().unwrap();
+        pager.sync_file()?;
+        wal.writer.truncate()?;
+        let flushed = wal.pending_commits;
+        wal.pending_commits = 0;
+        Ok(flushed)
     }
 
     /// Open a consistent, isolated MVCC read snapshot on the current head of `branch`.
@@ -623,6 +699,27 @@ impl Database {
 
         let free_pool = load_freelist(&pager, meta.freelist_root)?;
         let tx_id = meta.tx_id + 1;
+
+        // If WAL mode is enabled, durably append the sequential CRC32C frame first.
+        let mut wal_guard = self.wal.lock().unwrap();
+        let wal_active = wal_guard.enabled;
+        if wal_active {
+            let wal_ops: Vec<WalOp> = ops
+                .iter()
+                .map(|op| match op {
+                    WriteOp::Put(k, v) => WalOp::Put(k.clone(), v.clone()),
+                    WriteOp::Delete(k) => WalOp::Delete(k.clone()),
+                })
+                .collect();
+            let frame = WalFrame {
+                tx_id,
+                branch: branch.to_string(),
+                message: message.to_string(),
+                ops: wal_ops,
+            };
+            wal_guard.writer.append(&frame, pager.sync_on_commit())?;
+        }
+
         let mut store = TxPageStore::new(&pager, free_pool);
 
         let mut root = base_rec.root_page;
@@ -658,7 +755,19 @@ impl Database {
         meta.next_page_id = next_page_id;
         meta.next_commit_id = new_commit_id + 1;
 
-        pager.commit_write_buffer(dirty_pages, meta)?;
+        if wal_active {
+            // WAL already synced durability: write CoW pages without main-file fsync,
+            // and auto-checkpoint once threshold is reached.
+            wal_guard.pending_commits += 1;
+            let should_checkpoint = wal_guard.pending_commits >= wal_guard.checkpoint_threshold;
+            pager.commit_write_buffer_with_sync(dirty_pages, meta, should_checkpoint)?;
+            if should_checkpoint {
+                wal_guard.writer.truncate()?;
+                wal_guard.pending_commits = 0;
+            }
+        } else {
+            pager.commit_write_buffer(dirty_pages, meta)?;
+        }
         Ok(new_commit_id)
     }
 }
