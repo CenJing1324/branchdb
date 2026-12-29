@@ -1,0 +1,96 @@
+# BranchDB Development Plan & Roadmap
+
+This document is the living execution plan for BranchDB. All upcoming milestones are tracked here with concrete deliverables and acceptance criteria so development stays focused on our target users (AI Agent developers, Local-First AI apps, and RAG/ML engineers).
+
+---
+
+## Milestone 1: Single-File CoW Storage Kernel & Git-like Branching — ✅ Completed
+
+**Crate(s)**: `branchdb-storage`, `branchdb-cli`
+
+- [x] Fixed-size 4 KiB page file + Castagnoli CRC32C checksums on every page
+- [x] Crash-safe Dual Meta Page ping-pong commits (automatic torn-write fallback)
+- [x] Persistent CoW B+Tree (inline values + chained Overflow pages up to 16 MiB, byte-balanced splits, sibling leaf merge on delete, ordered range scans)
+- [x] Uncommitted transaction page reuse (`alloc_or_reuse`) to avoid batch write amplification
+- [x] Lock-free MVCC `Snapshot` and historical `CommitId` time travel
+- [x] O(1) zero-copy `create_branch`, `reset_branch`, `delete_branch`
+- [x] O(Δ) structural-sharing `btree_diff` (skips identical `PageId` subtrees in O(1))
+- [x] Commit DAG LCA + Fast-Forward & 3-Way Merge (`FailOnConflict`, `PreferSource`, `PreferTarget`)
+- [x] Reachability `gc()` + compact packed FreeList (510 `PageId`s/page) with verified page reuse
+- [x] CLI (`init / put / get / del / scan / branch / log / diff / merge / gc / stats`)
+
+---
+
+## Milestone 2: Multi-Model Engine (Documents + Graph + BM25 FTS) — ✅ Completed
+
+**Crate(s)**: `branchdb-core`, `branchdb-cli`
+
+- [x] Schema-less `Value` / `Document` model + RFC 8259 JSON parser/formatter + compact binary codec
+- [x] Order-preserving scalar secondary index encoding (IEEE-754 sortable floats + escaped strings)
+- [x] Unified single-branch keyspace encoding (`0x01..0x08`)
+- [x] Composable `Filter` AST + automatic secondary index scan pushdown (`Eq / Gt / Gte / Lt / Lte`)
+- [x] Automatic transactional index backfill when adding indexes to existing collections
+- [x] Property Graph (Out + In dual adjacency lists, 1-hop neighbors, cycle-safe k-hop BFS)
+- [x] Zero-dictionary CJK (overlapping bigrams) + English tokenizer
+- [x] Transactional Okapi BM25 inverted index (`tf`, `df`, `doc_count`, `avgdl` maintained atomically per commit/branch)
+- [x] Read-your-own-writes `MultiModelTxn` batch transactions
+- [x] CLI multi-model commands (`doc-put`, `doc-get`, `doc-del`, `doc-list`, `doc-search`, `edge-put`, `edge-del`, `graph-bfs`)
+
+---
+
+## Milestone 3: Vector Engine (SQ8 + Persistent HNSW) & Hybrid Fusion (GraphRAG) — 🔜 Next
+
+**Crate(s)**: `branchdb-core` (vector + HNSW modules), `branchdb-query` (or unified inside `branchdb-core`), `branchdb-cli`
+
+### Tasks
+- [ ] **M3.1 Distance Metrics & Quantization (`vector.rs`)**
+  - Distance metrics: `Cosine`, `DotProduct`, `Euclidean (L2)`
+  - Vector storage formats: `F32` exact + `SQ8` (8-bit scalar quantization, 4× storage reduction)
+  - Fast loop-unrolled / auto-vectorized distance kernels (zero `unsafe`)
+- [ ] **M3.2 Persistent Transactional HNSW in CoW Keyspace (`hnsw.rs`)**
+  - Store HNSW metadata (entry point, max level, `M`, `ef_construction`), quantized/raw vectors, and per-layer adjacency lists under namespace `0x09` inside the branch's CoW B+Tree
+  - Support transactional `insert`, `delete` (tombstone / neighbor repair), and `search(query, k, ef_search)`
+  - Verify O(1) branching & rollback leaves `main`'s HNSW graph completely untouched
+- [ ] **M3.3 Hybrid Query & GraphRAG Fusion (`hybrid.rs`)**
+  - Unified query builder combining:
+    1. Metadata `Filter` (pre-filter or post-filter pushdown)
+    2. BM25 Full-Text Top-K
+    3. Vector HNSW Top-K
+    4. Optional k-Hop Property Graph expansion (`GraphRAG` neighborhood boost!)
+    5. **Reciprocal Rank Fusion (RRF)** and configurable weighted score fusion
+- [ ] **M3.4 CLI & Verification**
+  - Add CLI commands (`vec-search`, `hybrid-search`)
+  - Recall benchmark test: 10k+ vectors achieving `Recall@10 >= 0.95` vs brute-force exact ground truth
+  - End-to-end GraphRAG + Branching + Merge integration tests
+
+---
+
+## Milestone 4: AI-Agent Native Layer (MCP Server + Write Throughput + Benchmarks)
+
+**Crate(s)**: `branchdb-mcp`, `branchdb-storage` (WAL / group-commit), `benches/`
+
+### Tasks
+- [ ] **M4.1 Native MCP Server (`branchdb-mcp`)**
+  - JSON-RPC 2.0 over `stdio` implementing Model Context Protocol (MCP)
+  - Expose ready-to-use Agent tools: `memory_put`, `memory_get`, `memory_delete`, `memory_hybrid_search`, `graph_link`, `graph_traverse`, `branch_create`, `branch_list`, `branch_diff`, `branch_merge`, `branch_rollback`
+  - Ready-to-copy config snippets for Claude Code, Gemini CLI, and Cursor
+- [ ] **M4.2 High-Concurrency Write Path**
+  - Optional append-only Group-Commit WAL (`*.bdb-wal`) with checkpointing to main `.bdb` file for high-frequency concurrent agent writes
+- [ ] **M4.3 Reproducible Benchmark Suite**
+  - Throughput & latency benchmarks: CoW CRUD, O(1) branch creation, O(Δ) diff vs full scan, BM25 latency, HNSW recall/QPS, hybrid search latency, and memory footprint comparison
+
+---
+
+## Milestone 5: Ecosystem Distribution (Python Bindings + Lightweight SQL + v0.2 Launch)
+
+**Crate(s)**: `bindings/python` (PyO3 + `maturin`), optional `branchdb-sql`
+
+### Tasks
+- [ ] **M5.1 Python Package (`pip install branchdb`)**
+  - Idiomatic Python API wrapping `BranchDb`, `BranchView`, `MultiModelTxn`, hybrid search, and branch/diff/merge
+  - Example integrations with LangGraph / LlamaIndex / custom Python Agent memory loops
+- [ ] **M5.2 Lightweight SQL / Query DSL (Optional)**
+  - Concise read-only query syntax (`SELECT ... FROM coll@branch WHERE ... ORDER BY hybrid(...) LIMIT 10`)
+- [ ] **M5.3 Open-Source Launch Polish**
+  - GitHub Actions CI (`cargo test`, `cargo clippy`, cross-platform Windows/Linux/macOS matrix)
+  - Architecture diagrams, benchmark charts, and interactive Agent demo video/GIF

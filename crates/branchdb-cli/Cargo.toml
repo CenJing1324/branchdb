@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 branchdb-storage = { path = "../branchdb-storage" }
+branchdb-core = { path = "../branchdb-core" }
 
 [lints]
 workspace = true

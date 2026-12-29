@@ -1,0 +1,14 @@
+[package]
+name = "branchdb-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Multi-model database layer (Document Store, Secondary Indexes, Property Graph, CJK/EN BM25 Full-Text) built on branchdb-storage."
+
+[dependencies]
+branchdb-storage = { path = "../branchdb-storage" }
+
+[lints]
+workspace = true

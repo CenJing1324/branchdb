@@ -1,15 +1,18 @@
 use std::env;
 use std::process;
 
-use branchdb_storage::{
-    DEFAULT_BRANCH, Database, DiffEntry, MergeResult, MergeStrategy, StorageError,
+use branchdb_core::{
+    BranchDb, CollectionSchema, DEFAULT_BRANCH, DiffEntry, Direction, Document, Edge, MergeResult,
+    MergeStrategy,
 };
+use branchdb_storage::{Database, StorageError};
 
 fn print_usage() {
     eprintln!(
-        r#"BranchDB CLI (Milestone 1 — Single-file CoW Storage & Git-like Branching)
+        r#"BranchDB CLI — Single-file CoW Storage, Branching, Documents, Graph & BM25 Search
 
 USAGE:
+  # Low-level KV & Version Control (M1)
   branchdb init <db_file>
   branchdb put <db_file> <key> <value> [--branch <name>] [-m <message>]
   branchdb get <db_file> <key> [--branch <name> | --commit <id>]
@@ -23,7 +26,17 @@ USAGE:
   branchdb diff <db_file> <from_branch> <to_branch>
   branchdb merge <db_file> <source_branch> <target_branch> [--strategy fail|source|target]
   branchdb gc <db_file>
-  branchdb stats <db_file>"#
+  branchdb stats <db_file>
+
+  # Multi-Model: Documents, BM25 Full-Text & Property Graph (M2)
+  branchdb doc-put <db_file> <collection> <doc_id> <json> [--branch <name>] [--fts f1,f2] [--index f1,f2] [-m <msg>]
+  branchdb doc-get <db_file> <collection> <doc_id> [--branch <name> | --commit <id>]
+  branchdb doc-del <db_file> <collection> <doc_id> [--branch <name>] [-m <msg>]
+  branchdb doc-list <db_file> <collection> [--branch <name> | --commit <id>] [--limit <n>]
+  branchdb doc-search <db_file> <collection> <field> <query> [--branch <name> | --commit <id>] [--limit <n>]
+  branchdb edge-put <db_file> <src> <label> <dst> [--weight <f64>] [--branch <name>] [-m <msg>]
+  branchdb edge-del <db_file> <src> <label> <dst> [--branch <name>] [-m <msg>]
+  branchdb graph-bfs <db_file> <start_id> [--hops <n>] [--dir out|in|both] [--label <lbl>] [--branch <name> | --commit <id>]"#
     );
 }
 
@@ -37,6 +50,15 @@ fn format_bytes(b: &[u8]) -> String {
     match std::str::from_utf8(b) {
         Ok(s) => s.to_string(),
         Err(_) => format!("{b:?}"),
+    }
+}
+
+fn open_view(db: &BranchDb, rest: &[String]) -> Result<branchdb_core::BranchView, Box<dyn std::error::Error>> {
+    if let Some(cid_str) = find_flag(rest, "--commit") {
+        Ok(db.view_at_commit(cid_str.parse()?)?)
+    } else {
+        let branch = find_flag(rest, "--branch").unwrap_or_else(|| DEFAULT_BRANCH.to_string());
+        Ok(db.view(&branch)?)
     }
 }
 
@@ -121,6 +143,174 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 println!("{} = {}", format_bytes(k), format_bytes(v));
             }
             println!("({} entries, commit #{})", pairs.len(), snap.commit().id);
+        }
+        "doc-put" => {
+            if rest.len() < 3 {
+                return Err("usage: branchdb doc-put <db_file> <collection> <doc_id> <json> [--branch <name>] [--fts f1,f2] [--index f1,f2]".into());
+            }
+            let coll = &rest[0];
+            let doc_id = &rest[1];
+            let json_arg = &rest[2];
+            let json = if json_arg == "-" {
+                use std::io::Read;
+                let mut buf = String::new();
+                std::io::stdin().read_to_string(&mut buf)?;
+                buf
+            } else if let Some(file_path) = json_arg.strip_prefix('@') {
+                std::fs::read_to_string(file_path)?
+            } else {
+                json_arg.clone()
+            };
+            let branch = find_flag(rest, "--branch").unwrap_or_else(|| DEFAULT_BRANCH.to_string());
+            let msg = find_flag(rest, "-m").unwrap_or_else(|| format!("doc-put {coll}/{doc_id}"));
+            let db = BranchDb::open(db_path)?;
+            let doc = Document::from_json(doc_id, &json)?;
+
+            let mut schema = CollectionSchema::new();
+            let mut has_schema_flags = false;
+            if let Some(fts_list) = find_flag(rest, "--fts") {
+                has_schema_flags = true;
+                for f in fts_list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                    schema = schema.with_fts(f);
+                }
+            }
+            if let Some(idx_list) = find_flag(rest, "--index") {
+                has_schema_flags = true;
+                for f in idx_list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                    schema = schema.with_index(f);
+                }
+            }
+
+            let mut tx = db.begin_write(&branch)?;
+            if has_schema_flags {
+                tx.configure_collection(coll, schema)?;
+            }
+            tx.put_doc(coll, &doc)?;
+            let cid = tx.commit(&msg)?;
+            println!("[{branch} commit #{cid}] put doc '{coll}/{doc_id}'");
+        }
+        "doc-get" => {
+            if rest.len() < 2 {
+                return Err("usage: branchdb doc-get <db_file> <collection> <doc_id> [--branch <name> | --commit <id>]".into());
+            }
+            let db = BranchDb::open(db_path)?;
+            let view = open_view(&db, rest)?;
+            match view.get_doc(&rest[0], &rest[1])? {
+                Some(doc) => println!("{}", doc.to_json()),
+                None => println!("(nil)"),
+            }
+        }
+        "doc-del" => {
+            if rest.len() < 2 {
+                return Err("usage: branchdb doc-del <db_file> <collection> <doc_id> [--branch <name>] [-m <msg>]".into());
+            }
+            let coll = &rest[0];
+            let doc_id = &rest[1];
+            let branch = find_flag(rest, "--branch").unwrap_or_else(|| DEFAULT_BRANCH.to_string());
+            let msg = find_flag(rest, "-m").unwrap_or_else(|| format!("doc-del {coll}/{doc_id}"));
+            let db = BranchDb::open(db_path)?;
+            let mut tx = db.begin_write(&branch)?;
+            let existed = tx.delete_doc(coll, doc_id)?;
+            let cid = tx.commit(&msg)?;
+            println!("[{branch} commit #{cid}] delete doc '{coll}/{doc_id}' (existed={existed})");
+        }
+        "doc-list" => {
+            if rest.is_empty() {
+                return Err("usage: branchdb doc-list <db_file> <collection> [--branch <name> | --commit <id>] [--limit <n>]".into());
+            }
+            let limit = find_flag(rest, "--limit").map(|s| s.parse()).transpose()?;
+            let db = BranchDb::open(db_path)?;
+            let view = open_view(&db, rest)?;
+            let docs = view.list_docs(&rest[0], limit)?;
+            for d in &docs {
+                println!("{} => {}", d.id, d.to_json());
+            }
+            println!("({} docs, commit #{})", docs.len(), view.commit().id);
+        }
+        "doc-search" => {
+            if rest.len() < 3 {
+                return Err("usage: branchdb doc-search <db_file> <collection> <field> <query> [--branch <name> | --commit <id>] [--limit <n>]".into());
+            }
+            let limit: usize = find_flag(rest, "--limit")
+                .map(|s| s.parse())
+                .transpose()?
+                .unwrap_or(10);
+            let db = BranchDb::open(db_path)?;
+            let view = open_view(&db, rest)?;
+            let hits = view.search_text(&rest[0], &rest[1], &rest[2], None, limit)?;
+            for (rank, hit) in hits.iter().enumerate() {
+                println!(
+                    "#{:<2} [score={:.4}] {} => {}",
+                    rank + 1,
+                    hit.score,
+                    hit.doc.id,
+                    hit.doc.to_json()
+                );
+            }
+            println!("({} hit(s), commit #{})", hits.len(), view.commit().id);
+        }
+        "edge-put" => {
+            if rest.len() < 3 {
+                return Err("usage: branchdb edge-put <db_file> <src> <label> <dst> [--weight <f64>] [--branch <name>] [-m <msg>]".into());
+            }
+            let weight: f64 = find_flag(rest, "--weight")
+                .map(|s| s.parse())
+                .transpose()?
+                .unwrap_or(1.0);
+            let branch = find_flag(rest, "--branch").unwrap_or_else(|| DEFAULT_BRANCH.to_string());
+            let msg = find_flag(rest, "-m")
+                .unwrap_or_else(|| format!("edge {} -[{}]-> {}", rest[0], rest[1], rest[2]));
+            let db = BranchDb::open(db_path)?;
+            let mut tx = db.begin_write(&branch)?;
+            tx.put_edge(&Edge::new(&rest[0], &rest[1], &rest[2]).with_weight(weight))?;
+            let cid = tx.commit(&msg)?;
+            println!(
+                "[{branch} commit #{cid}] edge '{}' -[{} (w={weight})]-> '{}'",
+                rest[0], rest[1], rest[2]
+            );
+        }
+        "edge-del" => {
+            if rest.len() < 3 {
+                return Err("usage: branchdb edge-del <db_file> <src> <label> <dst> [--branch <name>] [-m <msg>]".into());
+            }
+            let branch = find_flag(rest, "--branch").unwrap_or_else(|| DEFAULT_BRANCH.to_string());
+            let msg = find_flag(rest, "-m")
+                .unwrap_or_else(|| format!("del edge {} -[{}]-> {}", rest[0], rest[1], rest[2]));
+            let db = BranchDb::open(db_path)?;
+            let mut tx = db.begin_write(&branch)?;
+            let existed = tx.delete_edge(&rest[0], &rest[1], &rest[2])?;
+            let cid = tx.commit(&msg)?;
+            println!("[{branch} commit #{cid}] deleted edge (existed={existed})");
+        }
+        "graph-bfs" => {
+            if rest.is_empty() {
+                return Err("usage: branchdb graph-bfs <db_file> <start_id> [--hops <n>] [--dir out|in|both] [--label <lbl>]".into());
+            }
+            let hops: usize = find_flag(rest, "--hops")
+                .map(|s| s.parse())
+                .transpose()?
+                .unwrap_or(2);
+            let dir = match find_flag(rest, "--dir").as_deref() {
+                None | Some("out") => Direction::Out,
+                Some("in") => Direction::In,
+                Some("both") => Direction::Both,
+                Some(d) => return Err(format!("unknown direction '{d}'").into()),
+            };
+            let label = find_flag(rest, "--label");
+            let db = BranchDb::open(db_path)?;
+            let view = open_view(&db, rest)?;
+            let nodes = view.traverse_bfs(&rest[0], hops, label.as_deref(), dir)?;
+            for n in &nodes {
+                println!(
+                    "  hop={} node='{}' via ({} -[{} w={}]-> {})",
+                    n.depth, n.node_id, n.via_edge.src, n.via_edge.label, n.via_edge.weight, n.via_edge.dst
+                );
+            }
+            println!(
+                "({} reachable node(s) within {hops} hop(s), commit #{})",
+                nodes.len(),
+                view.commit().id
+            );
         }
         "branch" => {
             let db = Database::open(db_path)?;
