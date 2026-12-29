@@ -2,8 +2,8 @@ use std::env;
 use std::process;
 
 use branchdb_core::{
-    BranchDb, CollectionSchema, DEFAULT_BRANCH, DiffEntry, Direction, Document, Edge, MergeResult,
-    MergeStrategy,
+    BranchDb, CollectionSchema, DEFAULT_BRANCH, DiffEntry, Direction, DistanceMetric, Document,
+    Edge, MergeResult, MergeStrategy, VectorIndexConfig, VectorQuantization, parse_vector_json,
 };
 use branchdb_storage::{Database, StorageError};
 
@@ -28,12 +28,14 @@ USAGE:
   branchdb gc <db_file>
   branchdb stats <db_file>
 
-  # Multi-Model: Documents, BM25 Full-Text & Property Graph (M2)
-  branchdb doc-put <db_file> <collection> <doc_id> <json> [--branch <name>] [--fts f1,f2] [--index f1,f2] [-m <msg>]
+  # Multi-Model: Documents, BM25 Full-Text, Property Graph & HNSW Vectors (M2-M3)
+  branchdb doc-put <db_file> <collection> <doc_id> <json|-|@file> [--branch <name>] [--fts f1,f2] [--index f1,f2] [--vec field:dim[:cosine|dot|l2][:f32|sq8]] [-m <msg>]
   branchdb doc-get <db_file> <collection> <doc_id> [--branch <name> | --commit <id>]
   branchdb doc-del <db_file> <collection> <doc_id> [--branch <name>] [-m <msg>]
   branchdb doc-list <db_file> <collection> [--branch <name> | --commit <id>] [--limit <n>]
   branchdb doc-search <db_file> <collection> <field> <query> [--branch <name> | --commit <id>] [--limit <n>]
+  branchdb vec-search <db_file> <collection> <field> <vec_json|-> [--branch <name> | --commit <id>] [--limit <n>] [--ef <n>]
+  branchdb hybrid-search <db_file> <collection> [--fts-field <f> --text <q>] [--vec-field <f> --vec <json|->] [--graph-hops <n>] [--branch <name> | --commit <id>] [--limit <n>]
   branchdb edge-put <db_file> <src> <label> <dst> [--weight <f64>] [--branch <name>] [-m <msg>]
   branchdb edge-del <db_file> <src> <label> <dst> [--branch <name>] [-m <msg>]
   branchdb graph-bfs <db_file> <start_id> [--hops <n>] [--dir out|in|both] [--label <lbl>] [--branch <name> | --commit <id>]"#
@@ -180,6 +182,29 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     schema = schema.with_index(f);
                 }
             }
+            if let Some(vec_spec) = find_flag(rest, "--vec") {
+                has_schema_flags = true;
+                for spec in vec_spec.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                    let parts: Vec<&str> = spec.split(':').collect();
+                    if parts.len() < 2 {
+                        return Err("invalid --vec format (expected field:dim[:cosine|dot|l2][:f32|sq8])".into());
+                    }
+                    let field = parts[0];
+                    let dim: u32 = parts[1].parse()?;
+                    let metric = match parts.get(2) {
+                        Some(m) => DistanceMetric::from_str_name(m)?,
+                        None => DistanceMetric::Cosine,
+                    };
+                    let quant = match parts.get(3) {
+                        Some(q) => VectorQuantization::from_str_name(q)?,
+                        None => VectorQuantization::F32,
+                    };
+                    schema = schema.with_vector(
+                        field,
+                        VectorIndexConfig::new(dim, metric).with_quantization(quant),
+                    );
+                }
+            }
 
             let mut tx = db.begin_write(&branch)?;
             if has_schema_flags {
@@ -243,6 +268,86 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "#{:<2} [score={:.4}] {} => {}",
                     rank + 1,
                     hit.score,
+                    hit.doc.id,
+                    hit.doc.to_json()
+                );
+            }
+            println!("({} hit(s), commit #{})", hits.len(), view.commit().id);
+        }
+        "vec-search" => {
+            if rest.len() < 3 {
+                return Err("usage: branchdb vec-search <db_file> <collection> <field> <vec_json|-> [--branch <name>] [--limit <n>] [--ef <n>]".into());
+            }
+            let vec_raw = if rest[2] == "-" {
+                use std::io::Read;
+                let mut buf = String::new();
+                std::io::stdin().read_to_string(&mut buf)?;
+                buf
+            } else {
+                rest[2].clone()
+            };
+            let query_vec = parse_vector_json(&vec_raw)?;
+            let limit: usize = find_flag(rest, "--limit")
+                .map(|s| s.parse())
+                .transpose()?
+                .unwrap_or(10);
+            let ef: usize = find_flag(rest, "--ef")
+                .map(|s| s.parse())
+                .transpose()?
+                .unwrap_or(64);
+            let db = BranchDb::open(db_path)?;
+            let view = open_view(&db, rest)?;
+            let hits = view.search_vector(&rest[0], &rest[1], &query_vec, None, limit, ef)?;
+            for (rank, hit) in hits.iter().enumerate() {
+                println!(
+                    "#{:<2} [sim={:.4}] {} => {}",
+                    rank + 1,
+                    hit.score,
+                    hit.doc.id,
+                    hit.doc.to_json()
+                );
+            }
+            println!("({} hit(s), commit #{})", hits.len(), view.commit().id);
+        }
+        "hybrid-search" => {
+            if rest.is_empty() {
+                return Err("usage: branchdb hybrid-search <db_file> <collection> [--fts-field f --text q] [--vec-field f --vec json] [--graph-hops n]".into());
+            }
+            let coll = &rest[0];
+            let limit: usize = find_flag(rest, "--limit")
+                .map(|s| s.parse())
+                .transpose()?
+                .unwrap_or(10);
+            let db = BranchDb::open(db_path)?;
+            let view = open_view(&db, rest)?;
+            let mut q = view.hybrid_query(coll).limit(limit);
+            if let (Some(ff), Some(text)) = (find_flag(rest, "--fts-field"), find_flag(rest, "--text")) {
+                q = q.full_text(ff, text);
+            }
+            if let (Some(vf), Some(vraw)) = (find_flag(rest, "--vec-field"), find_flag(rest, "--vec")) {
+                let raw = if vraw == "-" {
+                    use std::io::Read;
+                    let mut buf = String::new();
+                    std::io::stdin().read_to_string(&mut buf)?;
+                    buf
+                } else {
+                    vraw
+                };
+                q = q.vector(vf, parse_vector_json(&raw)?);
+            }
+            if let Some(hops_s) = find_flag(rest, "--graph-hops") {
+                let hops: usize = hops_s.parse()?;
+                q = q.graph_expand(hops, None, Direction::Both);
+            }
+            let hits = q.execute()?;
+            for (rank, hit) in hits.iter().enumerate() {
+                println!(
+                    "#{:<2} [fused={:.4} fts={:?} vec={:?} graph={:?}] {} => {}",
+                    rank + 1,
+                    hit.score,
+                    hit.fts_score.map(|x| (x * 1000.0).round() / 1000.0),
+                    hit.vector_score.map(|x| (x * 1000.0).round() / 1000.0),
+                    hit.graph_score.map(|x| (x * 1000.0).round() / 1000.0),
                     hit.doc.id,
                     hit.doc.to_json()
                 );

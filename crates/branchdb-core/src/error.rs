@@ -12,6 +12,7 @@ pub enum CoreError {
     InvalidEncoding(String),
     CollectionNotFound(String),
     FieldNotIndexed { collection: String, field: String },
+    VectorDimensionMismatch { expected: usize, got: usize },
 }
 
 impl fmt::Display for CoreError {
@@ -24,6 +25,9 @@ impl fmt::Display for CoreError {
             CoreError::CollectionNotFound(c) => write!(f, "collection '{c}' not found"),
             CoreError::FieldNotIndexed { collection, field } => {
                 write!(f, "field '{field}' is not indexed in collection '{collection}'")
+            }
+            CoreError::VectorDimensionMismatch { expected, got } => {
+                write!(f, "vector dimension mismatch: expected {expected}, got {got}")
             }
         }
     }

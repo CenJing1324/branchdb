@@ -38,34 +38,34 @@ This document is the living execution plan for BranchDB. All upcoming milestones
 
 ---
 
-## Milestone 3: Vector Engine (SQ8 + Persistent HNSW) & Hybrid Fusion (GraphRAG) — 🔜 Next
+## Milestone 3: Vector Engine (SQ8 + Persistent HNSW) & Hybrid Fusion (GraphRAG) — ✅ Completed
 
-**Crate(s)**: `branchdb-core` (vector + HNSW modules), `branchdb-query` (or unified inside `branchdb-core`), `branchdb-cli`
+**Crate(s)**: `branchdb-core` (`vector.rs`, `hnsw.rs`, `hybrid.rs`), `branchdb-cli`
 
 ### Tasks
-- [ ] **M3.1 Distance Metrics & Quantization (`vector.rs`)**
+- [x] **M3.1 Distance Metrics & Quantization (`vector.rs`)**
   - Distance metrics: `Cosine`, `DotProduct`, `Euclidean (L2)`
   - Vector storage formats: `F32` exact + `SQ8` (8-bit scalar quantization, 4× storage reduction)
-  - Fast loop-unrolled / auto-vectorized distance kernels (zero `unsafe`)
-- [ ] **M3.2 Persistent Transactional HNSW in CoW Keyspace (`hnsw.rs`)**
+  - Fast 4-way loop-unrolled / auto-vectorized distance kernels (zero `unsafe`)
+- [x] **M3.2 Persistent Transactional HNSW in CoW Keyspace (`hnsw.rs`)**
   - Store HNSW metadata (entry point, max level, `M`, `ef_construction`), quantized/raw vectors, and per-layer adjacency lists under namespace `0x09` inside the branch's CoW B+Tree
-  - Support transactional `insert`, `delete` (tombstone / neighbor repair), and `search(query, k, ef_search)`
-  - Verify O(1) branching & rollback leaves `main`'s HNSW graph completely untouched
-- [ ] **M3.3 Hybrid Query & GraphRAG Fusion (`hybrid.rs`)**
+  - Support transactional `insert`, `delete` (tombstone preserving graph connectivity), and `search(query, k, ef_search)`
+  - Verify O(1) branching, merge & rollback leaves `main`'s HNSW graph completely isolated
+- [x] **M3.3 Hybrid Query & GraphRAG Fusion (`hybrid.rs`)**
   - Unified query builder combining:
-    1. Metadata `Filter` (pre-filter or post-filter pushdown)
+    1. Metadata `Filter` (pre-filter / post-filter enforcement)
     2. BM25 Full-Text Top-K
     3. Vector HNSW Top-K
-    4. Optional k-Hop Property Graph expansion (`GraphRAG` neighborhood boost!)
-    5. **Reciprocal Rank Fusion (RRF)** and configurable weighted score fusion
-- [ ] **M3.4 CLI & Verification**
-  - Add CLI commands (`vec-search`, `hybrid-search`)
-  - Recall benchmark test: 10k+ vectors achieving `Recall@10 >= 0.95` vs brute-force exact ground truth
-  - End-to-end GraphRAG + Branching + Merge integration tests
+    4. Optional k-Hop Property Graph expansion (`GraphRAG` neighborhood boost)
+    5. **Reciprocal Rank Fusion (RRF)** and configurable weighted score fusion with per-signal score explainability
+- [x] **M3.4 CLI & Verification**
+  - Add CLI commands (`vec-search`, `hybrid-search`, `--vec` on `doc-put`)
+  - Recall benchmark test: verified `Recall@10 >= 0.95` (F32) and `>= 0.92` (SQ8) vs brute-force ground truth
+  - End-to-end 4-Model GraphRAG + Branching + Merge + Rollback integration tests
 
 ---
 
-## Milestone 4: AI-Agent Native Layer (MCP Server + Write Throughput + Benchmarks)
+## Milestone 4: AI-Agent Native Layer (MCP Server + Write Throughput + Benchmarks) — 🔜 Next
 
 **Crate(s)**: `branchdb-mcp`, `branchdb-storage` (WAL / group-commit), `benches/`
 

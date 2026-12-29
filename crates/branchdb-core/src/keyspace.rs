@@ -16,6 +16,11 @@ pub const NS_FTS_POSTING: u8 = 0x05;
 pub const NS_FTS_STATS: u8 = 0x06;
 pub const NS_FTS_DF: u8 = 0x07;
 pub const NS_SCHEMA: u8 = 0x08;
+pub const NS_VECTOR: u8 = 0x09;
+
+const VEC_SUB_META: u8 = 0x00;
+const VEC_SUB_DOC_TO_NODE: u8 = 0x01;
+const VEC_SUB_NODE: u8 = 0x02;
 
 pub fn validate_ident(name: &str, kind: &str) -> Result<()> {
     if name.is_empty() || name.len() > 128 || name.contains('\0') {
@@ -235,6 +240,44 @@ pub fn schema_key(collection: &str) -> Vec<u8> {
     k.push(NS_SCHEMA);
     k.extend_from_slice(collection.as_bytes());
     k.push(0);
+    k
+}
+
+/// Vector HNSW metadata key: `[0x09][collection\0][field\0][0x00]`
+pub fn vec_meta_key(collection: &str, field: &str) -> Vec<u8> {
+    let mut k = Vec::with_capacity(4 + collection.len() + field.len());
+    k.push(NS_VECTOR);
+    k.extend_from_slice(collection.as_bytes());
+    k.push(0);
+    k.extend_from_slice(field.as_bytes());
+    k.push(0);
+    k.push(VEC_SUB_META);
+    k
+}
+
+/// Vector `doc_id -> hnsw_node_id` lookup key: `[0x09][collection\0][field\0][0x01][doc_id]`
+pub fn vec_doc_to_node_key(collection: &str, field: &str, doc_id: &str) -> Vec<u8> {
+    let mut k = Vec::with_capacity(4 + collection.len() + field.len() + doc_id.len());
+    k.push(NS_VECTOR);
+    k.extend_from_slice(collection.as_bytes());
+    k.push(0);
+    k.extend_from_slice(field.as_bytes());
+    k.push(0);
+    k.push(VEC_SUB_DOC_TO_NODE);
+    k.extend_from_slice(doc_id.as_bytes());
+    k
+}
+
+/// Vector HNSW node key: `[0x09][collection\0][field\0][0x02][node_id_be]`
+pub fn vec_node_key(collection: &str, field: &str, node_id: u64) -> Vec<u8> {
+    let mut k = Vec::with_capacity(12 + collection.len() + field.len());
+    k.push(NS_VECTOR);
+    k.extend_from_slice(collection.as_bytes());
+    k.push(0);
+    k.extend_from_slice(field.as_bytes());
+    k.push(0);
+    k.push(VEC_SUB_NODE);
+    k.extend_from_slice(&node_id.to_be_bytes());
     k
 }
 

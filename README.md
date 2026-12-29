@@ -38,7 +38,7 @@ BranchDB aims to be for **embedded AI multi-model & branchable state** what **SQ
 | ACID transactions across all models | ✅ (SQL only) | ✅ | ❌ | ✅ |
 | O(1) CoW Branching + O(Δ) Diff + 3-Way Merge | ❌ | ❌ | ❌ | ✅ |
 | Documents + Property Graph + BM25 (EN & CJK) | ❌ | ⚠️ Custom QL | Partial | ✅ |
-| Transactional Vector + GraphRAG Fusion | ❌ | ⚠️ | Partial | 🚧 M3 |
+| Transactional Vector + GraphRAG Fusion | ❌ | ⚠️ | Partial | ✅ |
 | Permissive OSI License (MIT / Apache-2.0) | ✅ | ❌ BSL-1.1 | Mixed | ✅ |
 
 ---
@@ -64,7 +64,7 @@ branchdb/
 
 - [x] **M1 (`branchdb-storage`)**: Single-file 4 KiB page manager, CRC32C checksums, crash-safe Dual Meta Page commits, CoW B+Tree + overflow pages, MVCC snapshots & time travel, O(1) branching, O(Δ) structural-sharing diff, 3-way merge, reachability GC.
 - [x] **M2 (`branchdb-core`)**: Schema-less JSON/CBOR-like Document Store, order-preserving scalar secondary indexes, Property Graph (Out/In adjacency + BFS k-hop traversal), zero-dictionary CJK + English tokenizer, and transactional BM25 full-text search.
-- [ ] **M3**: Vector storage (F32 / SQ8), SIMD distance kernels, persistent transactional HNSW in CoW pages, Hybrid Search (BM25 + Vector + GraphRAG + RRF).
+- [x] **M3 (`branchdb-core` + `branchdb-cli`)**: Vector storage (F32 / SQ8), 4-way unrolled distance kernels (Cosine/Dot/L2), persistent transactional HNSW inside CoW B+Tree pages (`Recall@10 >= 0.95`), and 4-Model Hybrid Search (`Filter + BM25 + HNSW + GraphRAG + RRF`).
 - [ ] **M4**: Native MCP Server (`branchdb-mcp`) for AI Agents + Group-Commit WAL + Benchmarks.
 - [ ] **M5**: Python bindings via PyO3 (`pip install branchdb`) + lightweight SQL query layer.
 

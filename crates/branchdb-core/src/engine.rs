@@ -19,15 +19,18 @@ use crate::error::Result;
 use crate::filter::{Filter, IndexScanPlan, plan_index_scan};
 use crate::fts::{FtsFieldStats, PostingValue, decode_u64_le, search_bm25_ids};
 use crate::graph::{Direction, Edge, TraversalNode, query_neighbors, traverse_bfs};
+use crate::hnsw::{KvRead, KvWrite, hnsw_delete, hnsw_insert, hnsw_search};
+use crate::hybrid::HybridQuery;
 use crate::keyspace::{
     doc_collection_prefix, doc_key, edge_in_key, edge_out_key, fts_df_key, fts_posting_key,
     fts_stats_key, parse_doc_id_from_index_key, parse_doc_id_from_key, prefix_upper_bound,
     schema_key, secondary_index_field_prefix, secondary_index_key, secondary_index_value_prefix,
     validate_ident,
 };
-use crate::schema::CollectionSchema;
+use crate::schema::{CollectionSchema, VectorIndexConfig};
 use crate::tokenizer::tokenize;
 use crate::value::Document;
+use crate::vector::extract_vector_from_value;
 
 /// Document search hit with BM25 relevance score.
 #[derive(Debug, Clone, PartialEq)]
@@ -324,6 +327,55 @@ impl BranchView {
         Ok(hits)
     }
 
+    /// Persistent CoW HNSW vector similarity search with optional metadata filter.
+    pub fn search_vector(
+        &self,
+        collection: &str,
+        field: &str,
+        query: &[f32],
+        filter: Option<&Filter>,
+        limit: usize,
+        ef_search: usize,
+    ) -> Result<Vec<SearchHit>> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        // Over-fetch when a post-filter is present so filtered results still fill `limit`.
+        let fetch_k = if filter.is_some() {
+            (limit * 6).max(ef_search).max(48)
+        } else {
+            limit
+        };
+        let ranked = hnsw_search(
+            &self.snap,
+            collection,
+            field,
+            query,
+            fetch_k,
+            ef_search.max(fetch_k),
+        )?;
+        let mut hits = Vec::with_capacity(limit);
+        for (doc_id, score) in ranked {
+            if let Some(doc) = self.get_doc(collection, &doc_id)? {
+                if let Some(f) = filter {
+                    if !f.matches(&doc) {
+                        continue;
+                    }
+                }
+                hits.push(SearchHit { doc, score });
+                if hits.len() >= limit {
+                    break;
+                }
+            }
+        }
+        Ok(hits)
+    }
+
+    /// Start building a 4-model Hybrid / GraphRAG query (Filter + BM25 + HNSW Vector + Graph + RRF).
+    pub fn hybrid_query(&self, collection: impl Into<String>) -> HybridQuery<'_> {
+        HybridQuery::new(self, collection)
+    }
+
     /// 1-hop property graph neighbor lookup.
     pub fn neighbors(
         &self,
@@ -356,6 +408,22 @@ pub struct MultiModelTxn<'a> {
     base_snap: Snapshot,
     /// `Some(bytes)` = staged put, `None` = staged delete.
     staged: BTreeMap<Vec<u8>, Option<Vec<u8>>>,
+}
+
+impl<'a> KvRead for MultiModelTxn<'a> {
+    fn kv_get(&self, key: &[u8]) -> Result<Option<Vec<u8>>> {
+        self.overlay_get(key)
+    }
+}
+
+impl<'a> KvWrite for MultiModelTxn<'a> {
+    fn kv_put(&mut self, key: Vec<u8>, value: Vec<u8>) {
+        self.overlay_put(key, value);
+    }
+
+    fn kv_delete(&mut self, key: Vec<u8>) {
+        self.overlay_delete(key);
+    }
 }
 
 impl<'a> MultiModelTxn<'a> {
@@ -395,6 +463,9 @@ impl<'a> MultiModelTxn<'a> {
         for f in &new_schema.fts_fields {
             validate_ident(f, "fts field")?;
         }
+        for f in new_schema.vector_fields.keys() {
+            validate_ident(f, "vector field")?;
+        }
 
         let old_schema = self.load_schema(collection)?;
         let added_idx: Vec<String> = new_schema
@@ -407,12 +478,18 @@ impl<'a> MultiModelTxn<'a> {
             .difference(&old_schema.fts_fields)
             .cloned()
             .collect();
+        let added_vec: Vec<(String, VectorIndexConfig)> = new_schema
+            .vector_fields
+            .iter()
+            .filter(|(k, _)| !old_schema.vector_fields.contains_key(*k))
+            .map(|(k, &v)| (k.clone(), v))
+            .collect();
 
         let mut merged = old_schema;
         merged.merge_from(&new_schema);
         self.overlay_put(schema_key(collection), merged.encode());
 
-        if added_idx.is_empty() && added_fts.is_empty() {
+        if added_idx.is_empty() && added_fts.is_empty() && added_vec.is_empty() {
             return Ok(());
         }
 
@@ -428,6 +505,13 @@ impl<'a> MultiModelTxn<'a> {
             }
             for field in &added_fts {
                 self.fts_index_doc_field(collection, field, doc)?;
+            }
+            for (field, cfg) in &added_vec {
+                if let Some(val) = doc.get(field) {
+                    if let Some(vec) = extract_vector_from_value(val) {
+                        hnsw_insert(self, collection, field, *cfg, &doc.id, &vec)?;
+                    }
+                }
             }
         }
 
@@ -492,6 +576,15 @@ impl<'a> MultiModelTxn<'a> {
             self.fts_index_doc_field(collection, field, doc)?;
         }
 
+        // Populate transactional CoW HNSW vector indexes.
+        for (field, &cfg) in &schema.vector_fields {
+            if let Some(val) = doc.get(field) {
+                if let Some(vec) = extract_vector_from_value(val) {
+                    hnsw_insert(self, collection, field, cfg, &doc.id, &vec)?;
+                }
+            }
+        }
+
         Ok(())
     }
 
@@ -526,6 +619,9 @@ impl<'a> MultiModelTxn<'a> {
         }
         for field in &schema.fts_fields {
             self.fts_deindex_doc_field(collection, field, doc)?;
+        }
+        for field in schema.vector_fields.keys() {
+            hnsw_delete(self, collection, field, &doc.id)?;
         }
         Ok(())
     }
