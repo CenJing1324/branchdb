@@ -6,6 +6,7 @@ members = [
     "crates/branchdb-mcp",
     "crates/branchdb-cli",
 ]
+exclude = ["bindings/python"]
 
 [workspace.package]
 version = "0.1.0"

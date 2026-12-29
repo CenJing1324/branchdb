@@ -88,7 +88,7 @@ fn full_agent_mcp_lifecycle_branch_hybrid_diff_merge_rollback() {
         Value::Array(t) => t,
         _ => panic!("expected tools array"),
     };
-    assert_eq!(tools.len(), 13);
+    assert_eq!(tools.len(), 14);
 
     // 2. Seed initial production memory on `main`
     let put_main = call_tool(
@@ -248,5 +248,17 @@ fn full_agent_mcp_lifecycle_branch_hybrid_diff_merge_rollback() {
     assert_eq!(
         main_after_rb.as_object().unwrap().get("found"),
         Some(&Value::Bool(false))
+    );
+
+    // 7. Branch-Aware Hybrid SQL over MCP (`memory_sql`)
+    let sql_res = call_tool(
+        &server,
+        15,
+        "memory_sql",
+        r#"{"sql":"SELECT id, text FROM memories@agent-run-1 WHERE text MATCH 'branching' AND emb NEAR [1.0, 0.0, 0.0, 0.0] WITH GRAPH(hops=1) LIMIT 5"}"#,
+    );
+    assert_eq!(
+        sql_res.as_object().unwrap().get("count"),
+        Some(&Value::Int(3))
     );
 }

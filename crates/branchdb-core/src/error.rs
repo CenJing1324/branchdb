@@ -13,6 +13,7 @@ pub enum CoreError {
     CollectionNotFound(String),
     FieldNotIndexed { collection: String, field: String },
     VectorDimensionMismatch { expected: usize, got: usize },
+    InvalidSql(String),
 }
 
 impl fmt::Display for CoreError {
@@ -29,6 +30,7 @@ impl fmt::Display for CoreError {
             CoreError::VectorDimensionMismatch { expected, got } => {
                 write!(f, "vector dimension mismatch: expected {expected}, got {got}")
             }
+            CoreError::InvalidSql(msg) => write!(f, "SQL error: {msg}"),
         }
     }
 }

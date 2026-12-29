@@ -97,6 +97,7 @@ impl McpServer {
             "memory_get" => self.tool_memory_get(args),
             "memory_delete" => self.tool_memory_delete(args),
             "memory_hybrid_search" => self.tool_memory_hybrid_search(args),
+            "memory_sql" => self.tool_memory_sql(args),
             "graph_link" => self.tool_graph_link(args),
             "graph_unlink" => self.tool_graph_unlink(args),
             "graph_traverse" => self.tool_graph_traverse(args),
@@ -287,6 +288,32 @@ impl McpServer {
             ("commit_id", Value::Int(view.commit().id as i64)),
             ("count", Value::Int(items.len() as i64)),
             ("hits", Value::Array(items)),
+        ])
+        .to_json())
+    }
+
+    fn tool_memory_sql(&self, args: &BTreeMap<String, Value>) -> Result<String, String> {
+        let sql = req_str(args, "sql")?;
+        let res = self.db.query_sql(sql).map_err(|e| e.to_string())?;
+        let rows: Vec<Value> = res
+            .rows
+            .into_iter()
+            .map(|r| {
+                let mut m = BTreeMap::new();
+                m.insert("id".to_string(), Value::from(r.doc_id));
+                if let Some(s) = r.score {
+                    m.insert("_score".to_string(), Value::Float(s));
+                }
+                for (k, v) in r.fields {
+                    m.insert(k, v);
+                }
+                Value::Object(m)
+            })
+            .collect();
+        Ok(obj_value(&[
+            ("commit_id", Value::Int(res.commit_id as i64)),
+            ("count", Value::Int(rows.len() as i64)),
+            ("rows", Value::Array(rows)),
         ])
         .to_json())
     }
@@ -748,6 +775,12 @@ fn build_tools_list() -> Value {
                 ("limit", "integer", "Max results (default 10)"),
             ],
             &["collection"],
+        ),
+        tool_def(
+            "memory_sql",
+            "Execute a Branch-Aware Hybrid SQL SELECT query (supports FROM coll@branch, @#commit, WHERE ... MATCH '...' AND ... NEAR [...], WITH GRAPH(...), ORDER BY, LIMIT).",
+            &[("sql", "string", "Branch-Aware SQL SELECT query")],
+            &["sql"],
         ),
         tool_def(
             "graph_link",

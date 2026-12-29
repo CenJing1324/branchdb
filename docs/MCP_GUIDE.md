@@ -37,7 +37,7 @@ cargo build --release -p branchdb-mcp
 }
 ```
 
-## Exposed Agent Tools (13)
+## Exposed Agent Tools (14)
 
 | Category | Tool | What it enables for AI Agents |
 | :--- | :--- | :--- |
@@ -45,6 +45,7 @@ cargo build --release -p branchdb-mcp
 | | `memory_get` | Fetch a document from a branch or time-travel to a historical `commit_id` |
 | | `memory_delete` | Delete a document and clean up all associated indexes |
 | | `memory_hybrid_search` | 4-Model GraphRAG search (`Filter + BM25 + HNSW Vector + Property Graph + RRF`) |
+| | `memory_sql` | Run a Branch-Aware Hybrid SQL query (`FROM coll@branch WHERE ... MATCH ... NEAR [...] WITH GRAPH(...)`) |
 | **Knowledge Graph** | `graph_link` / `graph_unlink` | Create or remove directed, labeled, weighted edges |
 | | `graph_traverse` | Cycle-safe k-hop BFS neighborhood expansion |
 | **Git-like Branching** | `branch_create` | O(1) zero-copy branch for isolated agent runs (0 bytes copied) |

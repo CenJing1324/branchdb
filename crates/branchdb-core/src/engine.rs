@@ -112,6 +112,12 @@ impl BranchDb {
         tx.commit(message)
     }
 
+    /// Execute a Branch-Aware Hybrid SQL `SELECT` query (supports `@branch`, `@#commit`,
+    /// `MATCH`, `NEAR`, `WITH GRAPH(...)`, `ORDER BY`, and `LIMIT`).
+    pub fn query_sql(&self, sql: &str) -> Result<crate::sql::SqlResult> {
+        crate::sql::execute_sql(self, sql)
+    }
+
     // --- Git-like Version Control pass-throughs ---
 
     pub fn create_branch(&self, name: &str, from_branch: &str) -> Result<CommitId> {

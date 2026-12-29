@@ -1,5 +1,7 @@
 # BranchDB
 
+[![CI](https://github.com/CenJing1324/branchdb/actions/workflows/ci.yml/badge.svg)](https://github.com/CenJing1324/branchdb/actions/workflows/ci.yml)
+
 > **SQLite + Git Branching + Hybrid Search for AI Agents** — written in pure Rust (`#![forbid(unsafe_code)]`, MIT / Apache-2.0).
 
 BranchDB is an **AI-Native, single-file, zero-copy branchable multi-model embedded database**.
@@ -47,11 +49,14 @@ BranchDB aims to be for **embedded AI multi-model & branchable state** what **SQ
 
 ```text
 branchdb/
+├── .github/workflows/ci.yml # Cross-platform CI (Linux / Windows / macOS)
 ├── crates/
-│   ├── branchdb-storage/   # M1 & M4: Single-file CoW B+Tree, Dual Meta Pages, CRC32C WAL, MVCC, Branch/Diff/Merge/GC
-│   ├── branchdb-core/      # M2 & M3: Documents, Secondary Indexes, Property Graph, BM25 FTS, Persistent HNSW, GraphRAG Hybrid Search
-│   ├── branchdb-mcp/       # M4: Native MCP Server (stdio JSON-RPC 2.0) exposing 13 AI Agent tools
-│   └── branchdb-cli/       # Git-like CLI for KV, Branching, Documents, Full-Text, Vector, Hybrid & Graph queries
+│   ├── branchdb-storage/    # M1 & M4: Single-file CoW B+Tree, Dual Meta Pages, CRC32C WAL, MVCC, Branch/Diff/Merge/GC
+│   ├── branchdb-core/       # M2, M3 & M5: Documents, Secondary Indexes, Property Graph, BM25, CoW HNSW, GraphRAG & Hybrid SQL
+│   ├── branchdb-mcp/        # M4 & M5: Native MCP Server (stdio JSON-RPC 2.0) exposing 14 AI Agent tools
+│   └── branchdb-cli/        # Git-like CLI for KV, Branching, Documents, Full-Text, Vector, Hybrid & SQL queries
+└── bindings/
+    └── python/              # M5: PyO3 + maturin Python extension (`import branchdb`)
 ```
 
 ---
@@ -68,7 +73,7 @@ branchdb/
 - [x] **M2 (`branchdb-core`)**: Schema-less JSON/CBOR-like Document Store, order-preserving scalar secondary indexes, Property Graph (Out/In adjacency + BFS k-hop traversal), zero-dictionary CJK + English tokenizer, and transactional BM25 full-text search.
 - [x] **M3 (`branchdb-core` + `branchdb-cli`)**: Vector storage (F32 / SQ8), 4-way unrolled distance kernels (Cosine/Dot/L2), persistent transactional HNSW inside CoW B+Tree pages (`Recall@10 >= 0.95`), and 4-Model Hybrid Search (`Filter + BM25 + HNSW + GraphRAG + RRF`).
 - [x] **M4 (`branchdb-mcp` + WAL + Benchmarks)**: Native MCP Server (13 AI Agent tools over stdio JSON-RPC 2.0), append-only CRC32C WAL with torn-tail recovery & checkpointing, and reproducible release benchmark suite (`cargo run --release --example bench -p branchdb-core`).
-- [ ] **M5**: Python bindings via PyO3 (`pip install branchdb`) + lightweight SQL query layer.
+- [x] **M5 (`sql.rs` + `bindings/python` + CI)**: Branch-Aware Hybrid SQL (`FROM coll@branch`, `@#commit`, `MATCH`, `NEAR`, `WITH GRAPH`), PyO3 Python bindings (`bindings/python`), and cross-platform GitHub Actions CI.
 
 ---
 
@@ -107,7 +112,10 @@ cargo run -p branchdb-cli -- graph-bfs demo.bdb n2 --hops 2 --dir out
 # 4. Run CJK / English BM25 full-text search
 cargo run -p branchdb-cli -- doc-search demo.bdb notes body "零拷贝分支"
 
-# 5. Zero-copy branch for an AI agent experiment, diff, and merge (or rollback!)
+# 5. Query with Branch-Aware Hybrid SQL (Documents + BM25 + HNSW + GraphRAG in one query!)
+cargo run -p branchdb-cli -- sql demo.bdb "SELECT id, title FROM notes@main WHERE body MATCH '零拷贝分支' WITH GRAPH(hops=1) LIMIT 5"
+
+# 6. Zero-copy branch for an AI agent experiment, diff, and merge (or rollback!)
 cargo run -p branchdb-cli -- branch demo.bdb create agent-exp --from main
 cargo run -p branchdb-cli -- doc-put demo.bdb notes n3 '{"title":"Agent Draft","body":"Experimental memory written on isolated branch","score":70}' --branch agent-exp --fts title,body --index score
 cargo run -p branchdb-cli -- diff demo.bdb main agent-exp

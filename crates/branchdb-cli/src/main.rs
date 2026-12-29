@@ -36,6 +36,7 @@ USAGE:
   branchdb doc-search <db_file> <collection> <field> <query> [--branch <name> | --commit <id>] [--limit <n>]
   branchdb vec-search <db_file> <collection> <field> <vec_json|-> [--branch <name> | --commit <id>] [--limit <n>] [--ef <n>]
   branchdb hybrid-search <db_file> <collection> [--fts-field <f> --text <q>] [--vec-field <f> --vec <json|->] [--graph-hops <n>] [--branch <name> | --commit <id>] [--limit <n>]
+  branchdb sql <db_file> "<SELECT ... FROM coll[@branch|@#commit] WHERE ...>"
   branchdb edge-put <db_file> <src> <label> <dst> [--weight <f64>] [--branch <name>] [-m <msg>]
   branchdb edge-del <db_file> <src> <label> <dst> [--branch <name>] [-m <msg>]
   branchdb graph-bfs <db_file> <start_id> [--hops <n>] [--dir out|in|both] [--label <lbl>] [--branch <name> | --commit <id>]"#
@@ -353,6 +354,18 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
             println!("({} hit(s), commit #{})", hits.len(), view.commit().id);
+        }
+        "sql" => {
+            if rest.is_empty() {
+                return Err("usage: branchdb sql <db_file> \"SELECT ...\"".into());
+            }
+            let query = rest.join(" ");
+            let db = BranchDb::open(db_path)?;
+            let res = db.query_sql(&query)?;
+            for row in &res.rows {
+                println!("{}", row.to_json());
+            }
+            println!("({} row(s), commit #{})", res.rows.len(), res.commit_id);
         }
         "edge-put" => {
             if rest.len() < 3 {
