@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BranchDB Studio — AI-Native Zero-Copy Branchable Multi-Model DB</title>
+  <style>
+    :root {
+      --bg: #080c14;
+      --bg-elev: #0f1623;
+      --bg-card: #131c2e;
+      --bg-soft: #182338;
+      --border: #23304a;
+      --border-hi: #34476b;
+      --text: #e6edf7;
+      --muted: #8b9bb8;
+      --dim: #5e7090;
+      --cyan: #22d3ee;
+      --blue: #60a5fa;
+      --violet: #a78bfa;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; line-height: 1.5; }
+
+    /* Top Header */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 10px 18px; background: rgba(15, 22, 35, 0.92); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 30;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-logo {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: linear-gradient(135deg, #22d3ee, #818cf8);
+      display: grid; place-items: center; font-weight: 800; color: #08101c; font-family: var(--mono);
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.35);
+    }
+    .brand-title { font-weight: 700; font-size: 15px; letter-spacing: -0.02em; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+
+    .file-pill {
+      display: flex; align-items: center; gap: 10px; padding: 5px 12px; border-radius: 999px;
+      background: var(--bg-card); border: 1px solid var(--border); font-family: var(--mono); font-size: 11.5px;
+    }
+    .dot-live {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald); animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.85); } }
+    .file-pill span { color: var(--muted); }
+    .file-pill strong { color: var(--text); font-weight: 600; }
+
+    .actions { display: flex; align-items: center; gap: 8px; }
+    button {
+      font-family: var(--sans); font-size: 12px; font-weight: 600; cursor: pointer;
+      border-radius: 7px; border: 1px solid var(--border-hi); background: var(--bg-soft); color: var(--text);
+      padding: 6px 11px; transition: all 0.15s ease; display: inline-flex; align-items: center; gap: 6px;
+    }
+    button:hover { border-color: var(--cyan); background: #1e2d48; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary {
+      background: linear-gradient(135deg, #06b6d4, #6366f1); border-color: transparent; color: #fff;
+      box-shadow: 0 2px 14px rgba(99, 102, 241, 0.35);
+    }
+    button.primary:hover { filter: brightness(1.1); }
+    button.emerald { background: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.45); color: var(--emerald); }
+    button.emerald:hover { background: rgba(52, 211, 153, 0.24); }
+    button.danger { background: rgba(251, 113, 133, 0.12); border-color: rgba(251, 113, 133, 0.45); color: var(--rose); }
+    button.danger:hover { background: rgba(251, 113, 133, 0.24); }
+    button.amber { background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.45); color: var(--amber); }
+
+    /* Storyboard Ribbon */
+    .storybar {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;
+      padding: 10px 18px; background: var(--bg-elev); border-bottom: 1px solid var(--border);
+    }
+    .step-btn {
+      flex-direction: column; align-items: flex-start; text-align: left; gap: 2px;
+      padding: 8px 10px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px;
+      position: relative; overflow: hidden;
+    }
+    .step-btn .step-num { font-family: var(--mono); font-size: 10.5px; color: var(--cyan); font-weight: 700; }
+    .step-btn .step-label { font-size: 12px; color: var(--text); font-weight: 600; }
+    .step-btn .step-desc { font-size: 10.5px; color: var(--muted); font-weight: 400; }
+    .step-btn.active {
+      border-color: var(--cyan); background: rgba(34, 211, 238, 0.09);
+      box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.25);
+    }
+    .step-btn.done::after {
+      content: "✓"; position: absolute; top: 6px; right: 8px; font-size: 11px; color: var(--emerald); font-weight: 800;
+    }
+
+    /* Narration Banner */
+    .banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 8px 18px; background: linear-gradient(90deg, rgba(34,211,238,0.10), rgba(167,139,250,0.08));
+      border-bottom: 1px solid var(--border); font-size: 12.5px;
+    }
+    .banner-msg { display: flex; align-items: center; gap: 10px; }
+    .banner-badge {
+      padding: 2px 8px; border-radius: 4px; font-family: var(--mono); font-size: 11px; font-weight: 700;
+      background: rgba(34, 211, 238, 0.16); color: var(--cyan); border: 1px solid rgba(34, 211, 238, 0.35);
+    }
+    .banner-badge.danger { background: rgba(251, 113, 133, 0.16); color: var(--rose); border-color: rgba(251, 113, 133, 0.4); }
+    .banner-badge.success { background: rgba(52, 211, 153, 0.16); color: var(--emerald); border-color: rgba(52, 211, 153, 0.4); }
+
+    /* Main 3-Column Workspace */
+    .workspace {
+      display: grid; grid-template-columns: 330px minmax(420px, 1.15fr) 410px; gap: 12px;
+      padding: 12px 18px 18px; max-width: 1720px; margin: 0 auto;
+    }
+    @media (max-width: 1280px) {
+      .workspace { grid-template-columns: 1fr; }
+      .storybar { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .card-hd {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 12px; background: rgba(24, 35, 56, 0.65); border-bottom: 1px solid var(--border);
+    }
+    .card-title { font-size: 12px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+    .card-body { padding: 12px; }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+      font-family: var(--mono); font-size: 11px; font-weight: 600; border: 1px solid var(--border-hi); background: var(--bg-soft);
+    }
+    .pill.main { color: var(--cyan); border-color: rgba(34,211,238,0.4); background: rgba(34,211,238,0.1); }
+    .pill.sre { color: var(--emerald); border-color: rgba(52,211,153,0.4); background: rgba(52,211,153,0.1); }
+    .pill.perf { color: var(--violet); border-color: rgba(167,139,250,0.4); background: rgba(167,139,250,0.1); }
+    .pill.bad { color: var(--rose); border-color: rgba(251,113,133,0.45); background: rgba(251,113,133,0.12); }
+    .pill.tt { color: var(--amber); border-color: rgba(251,191,36,0.45); background: rgba(251,191,36,0.12); }
+
+    /* Branch list */
+    .branch-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .branch-chip {
+      cursor: pointer; padding: 4px 10px; border-radius: 999px; font-family: var(--mono); font-size: 11.5px;
+      border: 1px solid var(--border-hi); background: var(--bg-soft); color: var(--text); transition: all 0.15s;
+    }
+    .branch-chip.active { border-color: var(--cyan); background: rgba(34,211,238,0.16); color: var(--cyan); box-shadow: 0 0 12px rgba(34,211,238,0.2); }
+    .branch-chip.bad { border-color: rgba(251,113,133,0.5); color: var(--rose); }
+    .branch-chip.bad.active { background: rgba(251,113,133,0.2); }
+
+    /* Commit DAG SVG */
+    .dag-wrap {
+      background: #0b101b; border: 1px solid var(--border); border-radius: 8px;
+      max-height: 290px; overflow-y: auto; padding: 6px;
+    }
+    .dag-node { cursor: pointer; transition: transform 0.15s; }
+    .dag-node:hover circle { stroke: #fff; stroke-width: 2.5px; }
+
+    /* Controls Grid */
+    .form-row { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+    select, input, textarea {
+      background: #0b101b; border: 1px solid var(--border-hi); border-radius: 6px;
+      color: var(--text); font-family: var(--mono); font-size: 12px; padding: 6px 8px; outline: none;
+    }
+    select:focus, input:focus, textarea:focus { border-color: var(--cyan); }
+    select { flex: 1; }
+
+    /* Knowledge Graph Canvas */
+    .graph-stage {
+      background: radial-gradient(circle at 50% 45%, #111b2e 0%, #090e18 100%);
+      border: 1px solid var(--border); border-radius: 8px; position: relative; overflow: hidden;
+    }
+    .graph-svg { width: 100%; height: 295px; display: block; }
+    .g-node { cursor: pointer; }
+    .g-node rect { transition: all 0.2s ease; }
+    .g-node:hover rect { filter: brightness(1.22); }
+    .g-node.selected rect { stroke-width: 2.5px; filter: drop-shadow(0 0 10px rgba(34,211,238,0.5)); }
+    .g-node.hallucination rect { animation: dangerGlow 1.5s infinite; }
+    @keyframes dangerGlow {
+      0%, 100% { filter: drop-shadow(0 0 4px rgba(251,113,133,0.4)); }
+      50% { filter: drop-shadow(0 0 14px rgba(251,113,133,0.95)); }
+    }
+
+    /* Doc Inspector */
+    .doc-inspector {
+      margin-top: 10px; background: #0b101b; border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+    }
+    .doc-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .doc-body { color: #cbd5e1; font-size: 12.5px; margin-bottom: 6px; }
+    .vec-bars { display: flex; align-items: flex-end; gap: 3px; height: 22px; margin-top: 4px; }
+    .vec-bar { width: 14px; border-radius: 2px 2px 0 0; background: linear-gradient(180deg, var(--cyan), #3b82f6); }
+
+    /* Semantic Diff Viewer */
+    .diff-box {
+      background: #0b101b; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; max-height: 250px; overflow-y: auto; font-family: var(--mono); font-size: 11.5px;
+    }
+    .diff-item { padding: 6px 8px; border-radius: 6px; margin-bottom: 6px; border-left: 3px solid transparent; }
+    .diff-item.added { background: rgba(52, 211, 153, 0.08); border-left-color: var(--emerald); }
+    .diff-item.removed { background: rgba(251, 113, 133, 0.08); border-left-color: var(--rose); }
+    .diff-item.modified { background: rgba(251, 191, 36, 0.08); border-left-color: var(--amber); }
+    .diff-field { margin-left: 12px; margin-top: 3px; font-size: 11px; color: var(--muted); }
+    .diff-old { color: var(--rose); text-decoration: line-through; }
+    .diff-new { color: var(--emerald); }
+
+    /* SQL Playground */
+    .sql-presets { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+    .sql-presets button { font-size: 11px; padding: 4px 8px; font-weight: 500; }
+    textarea.sql-input { width: 100%; height: 86px; resize: vertical; line-height: 1.45; color: #bae6fd; }
+    .sql-results { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; max-height: 290px; overflow-y: auto; }
+    .hit-card {
+      background: #0b101b; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+    }
+    .hit-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .hit-id { font-family: var(--mono); font-weight: 700; color: var(--cyan); font-size: 12px; }
+    .hit-score { font-family: var(--mono); font-size: 11px; color: var(--emerald); }
+    .score-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+    .stag { font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border-radius: 4px; }
+    .stag.fts { background: rgba(96,165,250,0.16); color: var(--blue); }
+    .stag.vec { background: rgba(167,139,250,0.16); color: var(--violet); }
+    .stag.graph { background: rgba(52,211,153,0.16); color: var(--emerald); }
+
+    /* Telemetry Log */
+    .tele-list { max-height: 195px; overflow-y: auto; font-family: var(--mono); font-size: 11px; display: flex; flex-direction: column; gap: 4px; }
+    .tele-row {
+      display: grid; grid-template-columns: 98px 1fr 64px; gap: 6px; align-items: center;
+      padding: 4px 7px; border-radius: 5px; background: #0b101b; border: 1px solid rgba(35,48,74,0.6);
+    }
+    .tele-tag { font-weight: 700; font-size: 10px; }
+    .tele-tag.branch { color: var(--violet); }
+    .tele-tag.success { color: var(--emerald); }
+    .tele-tag.danger { color: var(--rose); }
+    .tele-tag.warn { color: var(--amber); }
+    .tele-tag.query { color: var(--cyan); }
+    .tele-tag.info { color: var(--blue); }
+    .tele-lat { text-align: right; color: var(--emerald); font-weight: 600; }
+
+    /* Comparison Strip */
+    .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 11.5px; }
+    .cmp-box { background: #0b101b; border: 1px solid var(--border); border-radius: 7px; padding: 8px; }
+    .cmp-box.win { border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.05); }
+    .cmp-hd { font-weight: 700; margin-bottom: 4px; }
+    .cmp-box ul { list-style: none; color: var(--muted); }
+    .cmp-box li { margin-bottom: 2px; }
+
+    /* Modal */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(4, 7, 14, 0.72); backdrop-filter: blur(4px);
+      display: none; place-items: center; z-index: 50;
+    }
+    .modal-bg.open { display: grid; }
+    .modal {
+      width: 440px; max-width: 92vw; background: var(--bg-card); border: 1px solid var(--border-hi);
+      border-radius: 12px; padding: 16px; box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+    }
+    .modal h3 { font-size: 14px; margin-bottom: 10px; }
+    .modal label { display: block; font-size: 11px; color: var(--muted); margin: 8px 0 3px; }
+    .modal input, .modal textarea { width: 100%; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">B</div>
+      <div>
+        <div class="brand-title">BranchDB Interactive Studio</div>
+        <div class="brand-sub">SQLite + Git Branching + 4-Model GraphRAG in 1 Single File</div>
+      </div>
+    </div>
+
+    <div class="file-pill" id="fileStatsPill">
+      <span class="dot-live"></span>
+      <strong id="statFile">demo.bdb</strong>
+      <span>size:</span><strong id="statSize">--</strong>
+      <span>branches:</span><strong id="statBranches">--</strong>
+      <span>commits:</span><strong id="statCommits">--</strong>
+      <span>pages:</span><strong id="statPages">--</strong>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="btnAutoPlay" onclick="toggleAutoPlay()">▶ 自动演示完整流程</button>
+      <button onclick="openAddDocModal()">＋ 写入文档</button>
+      <button onclick="runGc()">♻ GC 回收</button>
+      <button class="danger" onclick="resetDemo()">↺ 重置场景</button>
+    </div>
+  </header>
+
+  <section class="storybar" id="storybar">
+    <button class="step-btn" data-step="1" onclick="runStoryStep(1)">
+      <span class="step-num">STEP 01 · BASE</span>
+      <span class="step-label">单文件 4 模底座</span>
+      <span class="step-desc">Doc+Graph+BM25+SQ8 HNSW</span>
+    </button>
+    <button class="step-btn" data-step="2" onclick="runStoryStep(2)">
+      <span class="step-num">STEP 02 · O(1) FORK</span>
+      <span class="step-label">零拷贝分叉 3 个 Agent</span>
+      <span class="step-desc">0 Bytes Copied · 微秒级隔离</span>
+    </button>
+    <button class="step-btn" data-step="3" onclick="runStoryStep(3)">
+      <span class="step-num">STEP 03 · PARALLEL</span>
+      <span class="step-label">多 Agent 并行推理写入</span>
+      <span class="step-desc">SRE + Perf + 幻觉 Agent 同时跑</span>
+    </button>
+    <button class="step-btn" data-step="4" onclick="runStoryStep(4)">
+      <span class="step-num">STEP 04 · DIFF &amp; REJECT</span>
+      <span class="step-label">语义 Diff 揪出幻觉</span>
+      <span class="step-desc">拦截污染并一键丢弃 + GC</span>
+    </button>
+    <button class="step-btn" data-step="5" onclick="runStoryStep(5)">
+      <span class="step-num">STEP 05 · 3-WAY MERGE</span>
+      <span class="step-label">双 Agent 无冲突合并</span>
+      <span class="step-desc">BM25 / HNSW / 图索引零冲突</span>
+    </button>
+    <button class="step-btn" data-step="6" onclick="runStoryStep(6)">
+      <span class="step-num">STEP 06 · HYBRID SQL</span>
+      <span class="step-label">GraphRAG 检索 &amp; 时间旅行</span>
+      <span class="step-desc">一条 SQL 融合四模 + @#commit</span>
+    </button>
+  </section>
+
+  <div class="banner">
+    <div class="banner-msg">
+      <span class="banner-badge" id="bannerBadge">LIVE ENGINE</span>
+      <span id="bannerText">真实 Rust 内核（PyO3）实时运行中：点击上方 Step 1~6 或点击「▶ 自动演示完整流程」体验多 Agent 零拷贝分支与 GraphRAG。</span>
+    </div>
+    <div id="viewModeBadge"></div>
+  </div>
+
+  <main class="workspace">
+    <!-- LEFT COLUMN: Commit DAG + Branch / Merge Controls -->
+    <div class="col">
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">⎇ Branches &amp; Commit DAG</span>
+          <span class="pill main" id="activeViewLabel">main</span>
+        </div>
+        <div class="card-body">
+          <div class="branch-chips" id="branchChips"></div>
+          <div style="font-size:11px; color:var(--muted); margin-bottom:6px;">
+            点击任意 Commit 节点即可 <strong>Time-Travel 时间旅行</strong>，查看历史快照：
+          </div>
+          <div class="dag-wrap">
+            <svg id="dagSvg" width="100%" height="240"></svg>
+          </div>
+
+          <div class="form-row">
+            <input id="newBranchName" placeholder="new-branch-name" style="flex:1;" />
+            <button onclick="createCustomBranch()">O(1) Fork</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">⇄ Semantic Diff &amp; 3-Way Merge</span>
+        </div>
+        <div class="card-body">
+          <div class="form-row" style="margin-top:0;">
+            <select id="diffFrom"></select>
+            <span style="color:var(--muted);">→</span>
+            <select id="diffTo"></select>
+          </div>
+          <div class="form-row">
+            <button style="flex:1;" onclick="runSemanticDiff()">🔍 Semantic Diff</button>
+            <button class="emerald" style="flex:1;" onclick="runMerge()">⎇ Merge (To→From)</button>
+          </div>
+          <div class="form-row">
+            <button class="danger" style="flex:1;" onclick="discardSelectedBranch()">🗑 丢弃右侧分支 + GC</button>
+            <button class="amber" style="flex:1;" onclick="rollbackMainToBase()">⏪ 回滚 main 到基线</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">⚡ Why BranchDB Accelerates Agents</span>
+        </div>
+        <div class="card-body">
+          <div class="compare-grid">
+            <div class="cmp-box">
+              <div class="cmp-hd" style="color:var(--rose);">传统四库拼装方案</div>
+              <ul>
+                <li>• Postgres + Qdrant + ES + Neo4j</li>
+                <li>• 4 套 Docker / 双写同步胶水代码</li>
+                <li>• 无零拷贝分支，幻觉写脏难回滚</li>
+                <li>• 跨库无原子事务</li>
+              </ul>
+            </div>
+            <div class="cmp-box win">
+              <div class="cmp-hd" style="color:var(--emerald);">BranchDB 单文件内核</div>
+              <ul>
+                <li>• 1 个 <code>.bdb</code> 文件零运维</li>
+                <li>• 1 条 SQL 融合 4 种数据模型</li>
+                <li>• O(1) 分支 / 语义 Diff / 3-Way Merge</li>
+                <li>• 原生 MCP + Python + CLI</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CENTER COLUMN: Knowledge Graph + Doc Inspector + Semantic Diff -->
+    <div class="col">
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">◎ Live Multi-Model Knowledge Graph</span>
+          <span style="font-family:var(--mono); font-size:11px; color:var(--muted);" id="graphCounts">0 docs · 0 edges</span>
+        </div>
+        <div class="card-body">
+          <div class="graph-stage">
+            <svg id="graphSvg" class="graph-svg" viewBox="0 0 680 295"></svg>
+          </div>
+          <div class="doc-inspector" id="docInspector">
+            <div style="color:var(--muted);">点击上方图谱中的任意节点，查看文档字段、索引标签与 8D 向量分布。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">± O(Δ) Semantic Diff Inspector</span>
+          <span style="font-family:var(--mono); font-size:11px; color:var(--amber);" id="diffStatsLabel">未执行 Diff</span>
+        </div>
+        <div class="card-body">
+          <div class="diff-box" id="diffBox">
+            <div style="color:var(--muted);">
+              在左侧选择两个分支点击 <strong>Semantic Diff</strong>，或点击 Step 4 查看如何精准定位幻觉 Agent 篡改的字段（并自动过滤派生索引噪音）。
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN: Branch-Aware Hybrid SQL + Live Telemetry -->
+    <div class="col">
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">⌘ Branch-Aware Hybrid SQL Playground</span>
+          <span style="font-family:var(--mono); font-size:11px; color:var(--cyan);" id="sqlLatency">--</span>
+        </div>
+        <div class="card-body">
+          <div class="sql-presets">
+            <button onclick="applySqlPreset('graphrag')">4模 GraphRAG (main)</button>
+            <button onclick="applySqlPreset('hallucinator')">隔离查看幻觉分支</button>
+            <button onclick="applySqlPreset('timetravel')">时间旅行 @#base</button>
+            <button onclick="applySqlPreset('bm25')">中文 BM25 + 过滤</button>
+          </div>
+          <textarea id="sqlInput" class="sql-input"></textarea>
+          <div class="form-row">
+            <button class="primary" style="flex:1;" onclick="executeSql()">▶ 执行 Branch-Aware SQL</button>
+          </div>
+          <div class="sql-results" id="sqlResults">
+            <div style="color:var(--muted); font-size:12px;">执行 SQL 查看 4-Model RRF 融合打分拆解（BM25 / HNSW 向量 / GraphRAG 跳数增强）。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">▤ Live Storage Engine Telemetry</span>
+          <span style="font-family:var(--mono); font-size:11px; color:var(--emerald);">REAL RUST KERNEL</span>
+        </div>
+        <div class="card-body">
+          <div class="tele-list" id="telemetryList"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Add Document Modal -->
+  <div class="modal-bg" id="docModal">
+    <div class="modal">
+      <h3>＋ 写入文档到当前分支 (<span id="modalBranch">main</span>)</h3>
+      <label>Document ID</label>
+      <input id="mDocId" placeholder="e.g. note-fix-1" />
+      <label>Title</label>
+      <input id="mTitle" placeholder="e.g. 连接池修复验证记录" />
+      <label>Category / Status</label>
+      <div style="display:flex; gap:8px;">
+        <input id="mCategory" value="finding" />
+        <input id="mStatus" value="verified" />
+      </div>
+      <label>Body (支持中英文 BM25 + 自动生成 8D HNSW 向量)</label>
+      <textarea id="mBody" rows="3" placeholder="输入文本内容，提交后原子更新文档、二级索引、BM25 与 HNSW 向量索引..."></textarea>
+      <label>可选：自动连接图边到已有节点 (Link to Node ID)</label>
+      <input id="mLinkTo" placeholder="留空或填写如 svc-checkout / cfg-pg-pool" />
+      <div class="modal-foot">
+        <button onclick="closeAddDocModal()">取消</button>
+        <button class="primary" onclick="submitNewDoc()">原子提交</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let STATE = null;
+    let CURRENT_BRANCH = "main";
+    let CURRENT_COMMIT = null; // null = branch head, number = time-travel commit
+    let SELECTED_DOC_ID = "svc-gateway";
+    let COMPLETED_STEPS = new Set([1]);
+    let AUTO_PLAY_RUNNING = false;
+    let AUTO_PLAY_ABORT = false;
+
+    async function api(path, body = null) {
+      const opts = body === null
+        ? { method: "GET" }
+        : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+      const res = await fetch(path, opts);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function setBanner(badge, text, variant = "") {
+      const el = document.getElementById("bannerBadge");
+      el.textContent = badge;
+      el.className = "banner-badge" + (variant ? " " + variant : "");
+      document.getElementById("bannerText").innerHTML = text;
+    }
+
+    function branchClass(name) {
+      if (name === "main") return "main";
+      if (name.includes("sre")) return "sre";
+      if (name.includes("perf")) return "perf";
+      if (name.includes("halluc") || name.includes("bad")) return "bad";
+      return "";
+    }
+
+    function branchColor(name) {
+      if (name === "main") return "#22d3ee";
+      if (name.includes("sre")) return "#34d399";
+      if (name.includes("perf")) return "#a78bfa";
+      if (name.includes("halluc") || name.includes("bad")) return "#fb7185";
+      return "#60a5fa";
+    }
+
+    function formatLatency(us) {
+      if (us >= 1000) return (us / 1000).toFixed(2) + " ms";
+      return us.toFixed(0) + " µs";
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+    }
+
+    async function refreshState(branch = CURRENT_BRANCH, commitId = CURRENT_COMMIT) {
+      CURRENT_BRANCH = branch;
+      CURRENT_COMMIT = commitId;
+      const q = new URLSearchParams({ branch });
+      if (commitId !== null) q.set("commit_id", String(commitId));
+      STATE = await api(`/api/state?${q.toString()}`);
+      CURRENT_BRANCH = STATE.branch;
+      renderAll();
+    }
+
+    function renderAll() {
+      if (!STATE) return;
+      renderStats();
+      renderBranches();
+      renderCommitDag();
+      renderGraph();
+      renderDocInspector();
+      renderTelemetry(STATE.telemetry);
+      renderViewBadge();
+      renderStorySteps();
+    }
+
+    function renderStats() {
+      const s = STATE.stats;
+      document.getElementById("statFile").textContent = STATE.db_file;
+      document.getElementById("statSize").textContent = (s.file_size_bytes / 1024).toFixed(0) + " KiB";
+      document.getElementById("statBranches").textContent = s.branch_count;
+      document.getElementById("statCommits").textContent = s.commit_count;
+      document.getElementById("statPages").textContent = `${s.total_allocated_pages} (${s.free_pages} free)`;
+    }
+
+    function renderViewBadge() {
+      const lbl = document.getElementById("activeViewLabel");
+      const vbadge = document.getElementById("viewModeBadge");
+      if (CURRENT_COMMIT !== null) {
+        lbl.textContent = `@#${CURRENT_COMMIT}`;
+        lbl.className = "pill tt";
+        vbadge.innerHTML = `<span class="pill tt">⏱ TIME-TRAVEL SNAPSHOT @#${CURRENT_COMMIT}</span> <button style="padding:3px 8px;font-size:11px;" onclick="refreshState('${CURRENT_BRANCH}', null)">返回 HEAD</button>`;
+      } else {
+        lbl.textContent = `${CURRENT_BRANCH} (#${STATE.active_commit})`;
+        lbl.className = "pill " + branchClass(CURRENT_BRANCH);
+        vbadge.innerHTML = `<span class="pill ${branchClass(CURRENT_BRANCH)}">BRANCH: ${CURRENT_BRANCH}</span>`;
+      }
+    }
+
+    function renderBranches() {
+      const chips = document.getElementById("branchChips");
+      const fromSel = document.getElementById("diffFrom");
+      const toSel = document.getElementById("diffTo");
+      const prevFrom = fromSel.value || "main";
+      const prevTo = toSel.value;
+
+      chips.innerHTML = STATE.branches.map(b => {
+        const cls = branchClass(b.name);
+        const isAct = CURRENT_COMMIT === null && CURRENT_BRANCH === b.name;
+        return `<span class="branch-chip ${cls} ${isAct ? "active" : ""}" onclick="refreshState('${b.name}', null)">
+          ⎇ ${escapeHtml(b.name)} <span style="opacity:0.65;">#${b.commit_id}</span>
+        </span>`;
+      }).join("");
+
+      const names = STATE.branches.map(b => b.name);
+      fromSel.innerHTML = names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+      toSel.innerHTML = names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+      fromSel.value = names.includes(prevFrom) ? prevFrom : "main";
+      if (prevTo && names.includes(prevTo) && prevTo !== fromSel.value) {
+        toSel.value = prevTo;
+      } else {
+        const other = names.find(n => n !== fromSel.value) || "main";
+        toSel.value = other;
+      }
+    }
+
+    function renderCommitDag() {
+      const svg = document.getElementById("dagSvg");
+      const commits = [...STATE.commits].reverse(); // newest on top
+      const byId = new Map(STATE.commits.map(c => [c.id, c]));
+
+      // Assign lanes by branch lineage
+      const laneOf = new Map();
+      const laneNames = ["main", "agent-sre", "agent-perf", "agent-hallucinator"];
+      for (const c of STATE.commits) {
+        let lane = 0;
+        const msg = (c.message || "").toLowerCase();
+        if (c.branches.includes("main") || msg.startsWith("seed") || msg.startsWith("link") || msg.startsWith("initial") || msg.startsWith("merge")) {
+          lane = 0;
+        } else if (c.branches.some(b => b.includes("sre")) || msg.includes("agent-sre")) {
+          lane = 1;
+        } else if (c.branches.some(b => b.includes("perf")) || msg.includes("agent-perf")) {
+          lane = 2;
+        } else if (c.branches.some(b => b.includes("halluc")) || msg.includes("halluc")) {
+          lane = 3;
+        } else if (c.parents.length > 0 && laneOf.has(c.parents[0])) {
+          lane = laneOf.get(c.parents[0]);
+        }
+        laneOf.set(c.id, lane);
+      }
+
+      const rowH = 30;
+      const topPad = 18;
+      const leftPad = 18;
+      const laneW = 20;
+      const height = Math.max(180, topPad + commits.length * rowH + 10);
+      svg.setAttribute("height", height);
+      svg.setAttribute("viewBox", `0 0 300 ${height}`);
+
+      const pos = new Map();
+      commits.forEach((c, idx) => {
+        const lane = laneOf.get(c.id) ?? 0;
+        pos.set(c.id, { x: leftPad + lane * laneW, y: topPad + idx * rowH, lane });
+      });
+
+      const laneColors = ["#22d3ee", "#34d399", "#a78bfa", "#fb7185"];
+      let out = "";
+
+      // Draw edges from commit -> parents
+      for (const c of commits) {
+        const p1 = pos.get(c.id);
+        for (const pid of c.parents) {
+          const p2 = pos.get(pid);
+          if (!p2) continue;
+          const col = laneColors[p1.lane % laneColors.length];
+          if (p1.x === p2.x) {
+            out += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${col}" stroke-width="2" stroke-opacity="0.65" />`;
+          } else {
+            const midY = (p1.y + p2.y) / 2;
+            out += `<path d="M ${p1.x} ${p1.y} C ${p1.x} ${midY}, ${p2.x} ${midY}, ${p2.x} ${p2.y}" fill="none" stroke="${col}" stroke-width="2" stroke-opacity="0.7" />`;
+          }
+        }
+      }
+
+      // Draw nodes + labels
+      for (const c of commits) {
+        const p = pos.get(c.id);
+        const col = laneColors[p.lane % laneColors.length];
+        const isSel = STATE.active_commit === c.id;
+        const isMerge = c.parents.length >= 2;
+        const r = isMerge ? 6.5 : 5;
+        const labelX = leftPad + 4 * laneW + 6;
+        const shortMsg = c.message.length > 26 ? c.message.slice(0, 26) + "…" : c.message;
+        const pills = c.branches.map(b => `[${b}]`).join(" ");
+
+        out += `<g class="dag-node" onclick="refreshState('${CURRENT_BRANCH}', ${c.id})">
+          <rect x="${labelX - 4}" y="${p.y - 11}" width="${300 - labelX}" height="22" rx="4" fill="${isSel ? 'rgba(34,211,238,0.14)' : 'transparent'}" />
+          <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${isSel ? '#fbbf24' : col}" stroke="${isSel ? '#fff' : '#0b101b'}" stroke-width="${isSel ? 2 : 1.5}" />
+          <text x="${labelX}" y="${p.y + 3.5}" fill="${isSel ? '#fbbf24' : '#cbd5e1'}" font-family="var(--mono)" font-size="10.5">
+            #${c.id} ${escapeHtml(pills ? pills + ' ' : '')}${escapeHtml(shortMsg)}
+          </text>
+        </g>`;
+      }
+      svg.innerHTML = out;
+    }
+
+    function renderGraph() {
+      const svg = document.getElementById("graphSvg");
+      const docs = STATE.docs;
+      const edges = STATE.edges;
+      document.getElementById("graphCounts").textContent = `${docs.length} docs · ${edges.length} edges`;
+
+      // Curated ergonomic layout for known scenario nodes + clean ring fallback for custom docs
+      const fixedCoords = {
+        "svc-gateway":   { x: 115, y: 145 },
+        "svc-checkout":  { x: 325, y: 145 },
+        "cfg-pg-pool":   { x: 545, y: 80  },
+        "svc-auth":      { x: 545, y: 215 },
+        "rca-pool-leak": { x: 325, y: 46  },
+        "opt-wal-cache": { x: 325, y: 248 },
+        "bad-dns-guess": { x: 135, y: 250 },
+      };
+
+      const coords = new Map();
+      let extraIdx = 0;
+      for (const d of docs) {
+        if (fixedCoords[d.id]) {
+          coords.set(d.id, fixedCoords[d.id]);
+        } else {
+          const x = 120 + (extraIdx % 4) * 150;
+          const y = 42 + Math.floor(extraIdx / 4) * 70;
+          coords.set(d.id, { x, y });
+          extraIdx++;
+        }
+      }
+
+      const styleFor = (doc) => {
+        if (doc.status === "deprecated_hallucination" || doc.category === "hallucination") {
+          return { stroke: "#fb7185", fill: "rgba(251,113,133,0.16)", badge: "HALLUCINATION", cls: "hallucination" };
+        }
+        if (doc.category === "finding") return { stroke: "#34d399", fill: "rgba(52,211,153,0.15)", badge: "AGENT-SRE", cls: "" };
+        if (doc.category === "proposal") return { stroke: "#a78bfa", fill: "rgba(167,139,250,0.15)", badge: "AGENT-PERF", cls: "" };
+        if (doc.category === "incident") return { stroke: "#fbbf24", fill: "rgba(251,191,36,0.14)", badge: "INCIDENT", cls: "" };
+        return { stroke: "#38bdf8", fill: "rgba(56,189,248,0.11)", badge: (doc.category || "DOC").toUpperCase(), cls: "" };
+      };
+
+      let out = `<defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+        </marker>
+        <marker id="arr-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+        </marker>
+        <marker id="arr-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#fb7185"/>
+        </marker>
+      </defs>`;
+
+      // Edges
+      for (const e of edges) {
+        const a = coords.get(e.src);
+        const b = coords.get(e.dst);
+        if (!a || !b) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const pad = 62;
+        const x1 = a.x + (dx / dist) * Math.min(pad, dist * 0.32);
+        const y1 = a.y + (dy / dist) * Math.min(26, dist * 0.32);
+        const x2 = b.x - (dx / dist) * Math.min(pad, dist * 0.32);
+        const y2 = b.y - (dy / dist) * Math.min(26, dist * 0.32);
+
+        const isBad = e.label.includes("false");
+        const isGood = e.label === "caused_by" || e.label === "explains" || e.label === "optimizes";
+        const color = isBad ? "#fb7185" : isGood ? "#34d399" : "#64748b";
+        const marker = isBad ? "url(#arr-bad)" : isGood ? "url(#arr-ok)" : "url(#arr)";
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2 - 5;
+
+        out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${isGood || isBad ? 2.2 : 1.5}" stroke-dasharray="${isBad ? '5 4' : ''}" marker-end="${marker}" />`;
+        out += `<rect x="${mx - 34}" y="${my - 9}" width="68" height="14" rx="4" fill="#0b101b" stroke="${color}" stroke-opacity="0.45" />`;
+        out += `<text x="${mx}" y="${my + 1.5}" text-anchor="middle" fill="${color}" font-family="var(--mono)" font-size="9.5">${escapeHtml(e.label)}</text>`;
+      }
+
+      // Nodes
+      for (const doc of docs) {
+        const p = coords.get(doc.id);
+        const st = styleFor(doc);
+        const isSel = SELECTED_DOC_ID === doc.id;
+        const shortTitle = (doc.title || doc.id).length > 16 ? (doc.title || doc.id).slice(0, 16) + "…" : (doc.title || doc.id);
+        out += `<g class="g-node ${st.cls} ${isSel ? 'selected' : ''}" onclick="selectDoc('${escapeHtml(doc.id)}')">
+          <rect x="${p.x - 66}" y="${p.y - 24}" width="132" height="48" rx="9" fill="${st.fill}" stroke="${st.stroke}" stroke-width="1.5" />
+          <text x="${p.x}" y="${p.y - 7}" text-anchor="middle" fill="${st.stroke}" font-family="var(--mono)" font-size="9.5" font-weight="700">${escapeHtml(doc.id)}</text>
+          <text x="${p.x}" y="${p.y + 8}" text-anchor="middle" fill="#e6edf7" font-family="var(--sans)" font-size="10.5" font-weight="600">${escapeHtml(shortTitle)}</text>
+          <text x="${p.x}" y="${p.y + 20}" text-anchor="middle" fill="#8b9bb8" font-family="var(--mono)" font-size="8.5">${escapeHtml(st.badge)} · conf=${doc.confidence ?? "-"}</text>
+        </g>`;
+      }
+      svg.innerHTML = out;
+    }
+
+    function selectDoc(docId) {
+      SELECTED_DOC_ID = docId;
+      renderGraph();
+      renderDocInspector();
+    }
+
+    function renderDocInspector() {
+      const box = document.getElementById("docInspector");
+      const doc = STATE.docs.find(d => d.id === SELECTED_DOC_ID) || STATE.docs[0];
+      if (!doc) {
+        box.innerHTML = `<div style="color:var(--muted);">当前快照无文档。</div>`;
+        return;
+      }
+      SELECTED_DOC_ID = doc.id;
+      const vec = Array.isArray(doc.emb) ? doc.emb : [];
+      const bars = vec.map(v => `<div class="vec-bar" title="${v}" style="height:${Math.max(3, Math.round(Math.abs(v) * 22))}px;"></div>`).join("");
+      box.innerHTML = `
+        <div class="doc-meta">
+          <span class="pill main">${escapeHtml(doc.id)}</span>
+          <span class="pill">${escapeHtml(doc.category || "doc")}</span>
+          <span class="pill ${doc.status === 'deprecated_hallucination' ? 'bad' : 'sre'}">status: ${escapeHtml(doc.status || "-")}</span>
+          <span class="pill">author: ${escapeHtml(doc.author || "-")}</span>
+          <span class="pill">confidence: ${doc.confidence ?? "-"}</span>
+        </div>
+        <div style="font-weight:700; margin-bottom:4px;">${escapeHtml(doc.title || "")}</div>
+        <div class="doc-body">${escapeHtml(doc.body || "")}</div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+          <span style="font-family:var(--mono); font-size:10.5px; color:var(--muted);">SQ8 HNSW Vector (8D): [${vec.map(x => Number(x).toFixed(2)).join(", ")}]</span>
+          <div class="vec-bars">${bars}</div>
+        </div>
+      `;
+    }
+
+    function renderTelemetry(list) {
+      const el = document.getElementById("telemetryList");
+      el.innerHTML = (list || []).map(t => `
+        <div class="tele-row">
+          <span class="tele-tag ${t.kind}">${escapeHtml(t.action)}</span>
+          <span style="color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(t.detail)}">${escapeHtml(t.detail)}</span>
+          <span class="tele-lat">${formatLatency(t.latency_us)}</span>
+        </div>
+      `).join("");
+    }
+
+    function renderStorySteps() {
+      document.querySelectorAll(".step-btn").forEach(btn => {
+        const s = Number(btn.dataset.step);
+        btn.classList.toggle("done", COMPLETED_STEPS.has(s));
+      });
+    }
+
+    function highlightStep(n) {
+      document.querySelectorAll(".step-btn").forEach(btn => {
+        btn.classList.toggle("active", Number(btn.dataset.step) === n);
+      });
+      COMPLETED_STEPS.add(n);
+      renderStorySteps();
+    }
+
+    function renderDiffPayload(res) {
+      const d = res.diff;
+      document.getElementById("diffStatsLabel").textContent =
+        `${d.total_changes} 语义变更 · 过滤 ${d.index_key_changes} 派生索引 · 跳过 ${d.skipped_subtrees} 子树 · ${formatLatency(res.latency_us)}`;
+
+      const box = document.getElementById("diffBox");
+      if (d.total_changes === 0) {
+        box.innerHTML = `<div style="color:var(--emerald);">✓ 分支 <strong>${escapeHtml(res.from_branch)}</strong> 与 <strong>${escapeHtml(res.to_branch)}</strong> 语义完全一致（0 变更）。</div>`;
+        return;
+      }
+
+      let html = `<div style="margin-bottom:8px; color:var(--muted);">
+        Diff <strong>${escapeHtml(res.from_branch)}</strong> → <strong>${escapeHtml(res.to_branch)}</strong>
+        (added: <span style="color:var(--emerald)">+${d.added}</span>,
+         modified: <span style="color:var(--amber)">~${d.modified}</span>,
+         removed: <span style="color:var(--rose)">-${d.removed}</span>)
+      </div>`;
+
+      for (const doc of d.docs || []) {
+        if (doc.kind === "added") {
+          html += `<div class="diff-item added">
+            <div><strong style="color:var(--emerald);">+ DOC ${escapeHtml(doc.collection)}/${escapeHtml(doc.doc_id)}</strong></div>
+            <div class="diff-field">title: ${escapeHtml(doc.new.title || "")} · status=${escapeHtml(doc.new.status || "")} · conf=${doc.new.confidence ?? "-"}</div>
+            <div class="diff-field">${escapeHtml(doc.new.body || "")}</div>
+          </div>`;
+        } else if (doc.kind === "removed") {
+          html += `<div class="diff-item removed">
+            <div><strong style="color:var(--rose);">- DOC ${escapeHtml(doc.collection)}/${escapeHtml(doc.doc_id)}</strong></div>
+          </div>`;
+        } else if (doc.kind === "modified") {
+          const fields = (doc.field_diffs || []).filter(f => f.field !== "emb").map(fd => `
+            <div class="diff-field">
+              <strong>${escapeHtml(fd.field)}</strong>:
+              <span class="diff-old">${escapeHtml(JSON.stringify(fd.old))}</span>
+              →
+              <span class="diff-new">${escapeHtml(JSON.stringify(fd.new))}</span>
+            </div>
+          `).join("");
+          html += `<div class="diff-item modified">
+            <div><strong style="color:var(--amber);">~ DOC ${escapeHtml(doc.collection)}/${escapeHtml(doc.doc_id)}</strong> (字段级 Diff)</div>
+            ${fields}
+          </div>`;
+        }
+      }
+
+      for (const edge of d.edges || []) {
+        const cls = edge.kind === "added" ? "added" : edge.kind === "removed" ? "removed" : "modified";
+        const sign = edge.kind === "added" ? "+" : edge.kind === "removed" ? "-" : "~";
+        html += `<div class="diff-item ${cls}">
+          <strong>${sign} EDGE</strong> ${escapeHtml(edge.src)} -[${escapeHtml(edge.label)} w=${edge.weight ?? edge.new_weight ?? 1}]-> ${escapeHtml(edge.dst)}
+        </div>`;
+      }
+
+      box.innerHTML = html;
+    }
+
+    async function runSemanticDiff(fromB = null, toB = null) {
+      const f = fromB || document.getElementById("diffFrom").value;
+      const t = toB || document.getElementById("diffTo").value;
+      try {
+        const res = await api("/api/diff", { from_branch: f, to_branch: t });
+        renderDiffPayload(res);
+        await refreshState(CURRENT_BRANCH, CURRENT_COMMIT);
+        return res;
+      } catch (e) {
+        setBanner("DIFF ERROR", escapeHtml(e.message), "danger");
+      }
+    }
+
+    async function runMerge(source = null, target = null) {
+      const tgt = target || document.getElementById("diffFrom").value;
+      const src = source || document.getElementById("diffTo").value;
+      try {
+        const res = await api("/api/merge", { source: src, target: tgt, strategy: "fail" });
+        STATE = res.state;
+        CURRENT_BRANCH = tgt;
+        CURRENT_COMMIT = null;
+        renderAll();
+        setBanner("MERGE OK", `已将 <strong>${escapeHtml(src)}</strong> 语义合并到 <strong>${escapeHtml(tgt)}</strong>（<code>${escapeHtml(res.result)}</code>，耗时 <strong>${formatLatency(res.latency_us)}</strong>）。`, "success");
+      } catch (e) {
+        setBanner("MERGE CONFLICT", escapeHtml(e.message), "danger");
+      }
+    }
+
+    async function createCustomBranch() {
+      const inp = document.getElementById("newBranchName");
+      const name = inp.value.trim();
+      if (!name) return;
+      try {
+        const res = await api("/api/branch/create", { name, from: CURRENT_BRANCH });
+        inp.value = "";
+        STATE = res.state;
+        CURRENT_BRANCH = name;
+        CURRENT_COMMIT = null;
+        renderAll();
+        setBanner("O(1) FORK", `零拷贝创建分支 <strong>${escapeHtml(name)}</strong>（0 bytes copied，耗时 <strong>${formatLatency(res.latency_us)}</strong>）。`, "success");
+      } catch (e) {
+        setBanner("ERROR", escapeHtml(e.message), "danger");
+      }
+    }
+
+    async function discardSelectedBranch() {
+      const target = document.getElementById("diffTo").value;
+      if (target === "main") {
+        setBanner("PROTECTED", "主分支 <code>main</code> 受保护不能删除，请选择实验/Agent 分支。", "danger");
+        return;
+      }
+      try {
+        const res = await api("/api/branch/delete", { name: target });
+        STATE = res.state;
+        CURRENT_BRANCH = "main";
+        CURRENT_COMMIT = null;
+        renderAll();
+        setBanner("DISCARDED + GC", `已彻底丢弃分支 <strong>${escapeHtml(target)}</strong>，裁剪 ${res.gc.pruned_commits} 个孤儿提交、回收 ${res.gc.reclaimed_pages} 个数据页，<code>main</code> 零污染！`, "success");
+      } catch (e) {
+        setBanner("ERROR", escapeHtml(e.message), "danger");
+      }
+    }
+
+    async function rollbackMainToBase() {
+      if (!STATE) return;
+      try {
+        const res = await api("/api/branch/rollback", { branch: "main", commit_id: STATE.base_commit_id });
+        STATE = res.state;
+        CURRENT_BRANCH = "main";
+        CURRENT_COMMIT = null;
+        renderAll();
+        setBanner("O(1) ROLLBACK", `已将 <code>main</code> 瞬间回滚到基线提交 <strong>#${STATE.base_commit_id}</strong>（耗时 ${formatLatency(res.latency_us)}）。`, "success");
+      } catch (e) {
+        setBanner("ERROR", escapeHtml(e.message), "danger");
+      }
+    }
+
+    async function runGc() {
+      const res = await api("/api/gc", {});
+      STATE = res.state;
+      renderAll();
+      setBanner("GC COMPLETE", `可达页: ${res.gc.reachable_pages} · 新回收页: ${res.gc.reclaimed_pages} · 裁剪孤儿提交: ${res.gc.pruned_commits}。`, "success");
+    }
+
+    function applySqlPreset(kind) {
+      const box = document.getElementById("sqlInput");
+      const baseCid = STATE ? STATE.base_commit_id : 8;
+      if (kind === "graphrag") {
+        box.value = `SELECT id, title, status, author FROM memories@main\nWHERE body MATCH '连接池 超时' AND emb NEAR [0.25, 0.90, 0.35, 0.10, 0.05, 0.05, 0.05, 0.05]\nWITH GRAPH(hops=1, dir='both') LIMIT 6`;
+      } else if (kind === "hallucinator") {
+        box.value = `SELECT id, title, status, confidence FROM memories@agent-hallucinator\nWHERE body MATCH '鉴权 DNS 超时'\nWITH GRAPH(hops=1, dir='both') LIMIT 6`;
+      } else if (kind === "timetravel") {
+        box.value = `SELECT id, title, status FROM memories@#${baseCid}\nWHERE body MATCH '连接池 超时'\nWITH GRAPH(hops=1, dir='both') LIMIT 6`;
+      } else if (kind === "bm25") {
+        box.value = `SELECT id, title, category, confidence FROM memories@${CURRENT_BRANCH}\nWHERE status = 'verified' AND body MATCH '连接池 WAL 延迟'\nLIMIT 6`;
+      }
+      executeSql();
+    }
+
+    async function executeSql() {
+      const sql = document.getElementById("sqlInput").value.trim();
+      if (!sql) return;
+      const out = document.getElementById("sqlResults");
+      try {
+        const res = await api("/api/sql", { sql });
+        document.getElementById("sqlLatency").textContent = `${res.count} rows · ${formatLatency(res.latency_us)}`;
+        renderTelemetry(res.telemetry);
+        if (res.rows.length === 0) {
+          out.innerHTML = `<div style="color:var(--muted); padding:8px;">0 条命中（当前分支/历史提交可能尚未包含该记录）。</div>`;
+          return;
+        }
+        out.innerHTML = res.rows.map((r, i) => {
+          const scoreTags = [];
+          if (r._fts_score !== undefined) scoreTags.push(`<span class="stag fts">BM25: ${Number(r._fts_score).toFixed(3)}</span>`);
+          if (r._vector_score !== undefined) scoreTags.push(`<span class="stag vec">HNSW Vec: ${Number(r._vector_score).toFixed(3)}</span>`);
+          if (r._graph_score !== undefined) scoreTags.push(`<span class="stag graph">GraphRAG: ${Number(r._graph_score).toFixed(2)}</span>`);
+          const fused = r._score !== undefined ? `RRF=${Number(r._score).toFixed(4)}` : `#${i + 1}`;
+          return `<div class="hit-card" onclick="selectDoc('${escapeHtml(r.id || '')}')">
+            <div class="hit-top">
+              <span class="hit-id">#${i + 1} ${escapeHtml(r.id || '')}</span>
+              <span class="hit-score">${fused}</span>
+            </div>
+            <div style="font-weight:600; font-size:12px;">${escapeHtml(r.title || JSON.stringify(r))}</div>
+            <div style="font-size:11px; color:var(--muted); font-family:var(--mono);">
+              ${r.status ? `status=${escapeHtml(r.status)} ` : ""}${r.author ? `· author=${escapeHtml(r.author)} ` : ""}${r.confidence !== undefined ? `· conf=${r.confidence}` : ""}
+            </div>
+            ${scoreTags.length ? `<div class="score-tags">${scoreTags.join("")}</div>` : ""}
+          </div>`;
+        }).join("");
+      } catch (e) {
+        out.innerHTML = `<div style="color:var(--rose); font-family:var(--mono); font-size:11.5px;">SQL Error: ${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    async function resetDemo() {
+      AUTO_PLAY_ABORT = true;
+      COMPLETED_STEPS = new Set([1]);
+      STATE = await api("/api/reset", {});
+      CURRENT_BRANCH = "main";
+      CURRENT_COMMIT = null;
+      SELECTED_DOC_ID = "svc-gateway";
+      document.getElementById("diffBox").innerHTML = `<div style="color:var(--muted);">已重置到初始单文件基线。点击上方 Step 2 开始多 Agent 分叉演示。</div>`;
+      document.getElementById("diffStatsLabel").textContent = "未执行 Diff";
+      renderAll();
+      highlightStep(1);
+      applySqlPreset("graphrag");
+      setBanner("STEP 01 · BASE", "1 个 <code>.bdb</code> 单文件已装载 <strong>4 篇生产文档 + 3 条依赖图边 + BM25 + SQ8 HNSW 向量索引</strong>。", "success");
+    }
+
+    async function runStoryStep(step) {
+      highlightStep(step);
+      if (step === 1) {
+        await resetDemo();
+        return;
+      }
+      if (step === 2) {
+        const res = await api("/api/agent/run", { agent: "fork_all" });
+        STATE = res.state;
+        renderAll();
+        setBanner("STEP 02 · O(1) FORK", `在 <strong>${formatLatency(res.latency_us)}</strong> 内零拷贝分叉出 3 个隔离分支：<code>agent-sre</code>、<code>agent-perf</code>、<code>agent-hallucinator</code>（<strong>0 bytes copied</strong>）！`, "success");
+        return;
+      }
+      if (step === 3) {
+        const r1 = await api("/api/agent/run", { agent: "agent-sre" });
+        const r2 = await api("/api/agent/run", { agent: "agent-perf" });
+        const r3 = await api("/api/agent/run", { agent: "agent-hallucinator" });
+        STATE = r3.state;
+        CURRENT_BRANCH = "agent-hallucinator";
+        CURRENT_COMMIT = null;
+        SELECTED_DOC_ID = "bad-dns-guess";
+        renderAll();
+        setBanner("STEP 03 · PARALLEL", `3 个 Agent 并行完成写入！当前正查看 <code>agent-hallucinator</code>：它篡改了 <code>svc-auth</code> 并写入幻觉结论，但 <strong>main 分支 100% 未受污染</strong>。`, "danger");
+        return;
+      }
+      if (step === 4) {
+        // Ensure agent branches exist
+        if (!STATE.branches.some(b => b.name === "agent-hallucinator")) {
+          await runStoryStep(3);
+        }
+        document.getElementById("diffFrom").value = "main";
+        document.getElementById("diffTo").value = "agent-hallucinator";
+        const diffRes = await runSemanticDiff("main", "agent-hallucinator");
+        setBanner("STEP 04 · DIFF CAUGHT HALLUCINATION", `语义 Diff（耗时 ${formatLatency(diffRes.latency_us)}，自动过滤 ${diffRes.diff.index_key_changes} 条派生索引）精准捕获 <code>svc-auth</code> 被篡改！点击左侧「🗑 丢弃右侧分支 + GC」或继续 Step 5 合并正确分支。`, "danger");
+        return;
+      }
+      if (step === 5) {
+        if (!STATE.branches.some(b => b.name === "agent-sre")) {
+          await runStoryStep(3);
+        }
+        // Discard hallucinator if still present
+        if (STATE.branches.some(b => b.name === "agent-hallucinator")) {
+          await api("/api/branch/delete", { name: "agent-hallucinator" });
+        }
+        const m1 = await api("/api/merge", { source: "agent-sre", target: "main", strategy: "fail" });
+        const m2 = await api("/api/merge", { source: "agent-perf", target: "main", strategy: "fail" });
+        STATE = m2.state;
+        CURRENT_BRANCH = "main";
+        CURRENT_COMMIT = null;
+        SELECTED_DOC_ID = "rca-pool-leak";
+        renderAll();
+        setBanner("STEP 05 · CONFLICT-FREE 3-WAY MERGE", `已丢弃幻觉分支并完成双 Agent 无冲突合并：<code>agent-sre</code> (${m1.result}) + <code>agent-perf</code> (${m2.result})！BM25、HNSW 与双向图索引全部原子同步。`, "success");
+        return;
+      }
+      if (step === 6) {
+        if (!STATE.docs.some(d => d.id === "rca-pool-leak")) {
+          await runStoryStep(5);
+        }
+        await refreshState("main", null);
+        applySqlPreset("graphrag");
+        setBanner("STEP 06 · 4-MODEL GRAPHRAG SQL", `一条 Branch-Aware SQL 在合并后的 <code>main</code> 上融合 <strong>BM25 + SQ8 HNSW + Property Graph</strong>！也可点击左上 Commit DAG 任意旧节点时间旅行对比。`, "success");
+      }
+    }
+
+    function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    async function toggleAutoPlay() {
+      const btn = document.getElementById("btnAutoPlay");
+      if (AUTO_PLAY_RUNNING) {
+        AUTO_PLAY_ABORT = true;
+        return;
+      }
+      AUTO_PLAY_RUNNING = true;
+      AUTO_PLAY_ABORT = false;
+      btn.textContent = "⏹ 停止演示";
+      try {
+        for (const step of [1, 2, 3, 4, 5, 6]) {
+          if (AUTO_PLAY_ABORT) break;
+          await runStoryStep(step);
+          await sleep(step === 4 ? 3200 : 2300);
+        }
+      } finally {
+        AUTO_PLAY_RUNNING = false;
+        btn.textContent = "▶ 自动演示完整流程";
+      }
+    }
+
+    function openAddDocModal() {
+      document.getElementById("modalBranch").textContent = CURRENT_BRANCH;
+      document.getElementById("docModal").classList.add("open");
+    }
+    function closeAddDocModal() {
+      document.getElementById("docModal").classList.remove("open");
+    }
+    async function submitNewDoc() {
+      const doc_id = document.getElementById("mDocId").value.trim();
+      const title = document.getElementById("mTitle").value.trim();
+      const body = document.getElementById("mBody").value.trim();
+      const category = document.getElementById("mCategory").value.trim();
+      const status = document.getElementById("mStatus").value.trim();
+      const linkTo = document.getElementById("mLinkTo").value.trim();
+      if (!doc_id || !body) {
+        alert("请填写 Document ID 和 Body");
+        return;
+      }
+      try {
+        const res = await api("/api/doc/put", { branch: CURRENT_BRANCH, doc_id, title: title || doc_id, body, category, status, author: "human" });
+        STATE = res.state;
+        if (linkTo) {
+          const eres = await api("/api/edge/put", { branch: CURRENT_BRANCH, src: doc_id, label: "relates_to", dst: linkTo, weight: 0.9 });
+          STATE = eres.state;
+        }
+        SELECTED_DOC_ID = doc_id;
+        CURRENT_COMMIT = null;
+        closeAddDocModal();
+        renderAll();
+        setBanner("DOC COMMITTED", `文档 <strong>${escapeHtml(doc_id)}</strong> 已原子写入分支 <code>${escapeHtml(CURRENT_BRANCH)}</code>（耗时 ${formatLatency(res.latency_us)}）。`, "success");
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    // Boot
+    (async () => {
+      await refreshState("main", null);
+      highlightStep(1);
+      applySqlPreset("graphrag");
+    })();
+  </script>
+</body>
+</html>

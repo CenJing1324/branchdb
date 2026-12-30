@@ -7,6 +7,12 @@
 BranchDB is an **AI-Native, single-file, zero-copy branchable multi-model embedded database**.
 Documents, scalar indexes, property graphs, BM25 full-text indexes, and (in M3) vector indexes all live inside a **single Copy-on-Write ACID storage kernel**, so every `branch`, `commit`, `diff`, `merge`, and `rollback` is atomic across every data model.
 
+<p align="center">
+  <img src="docs/assets/branchdb-demo.svg" alt="BranchDB Multi-Agent Zero-Copy Branching, Semantic Diff, 3-Way Merge, and 4-Model GraphRAG SQL Demo" width="100%" />
+</p>
+
+> **Try the Live Interactive Web Studio** (backed by the real Rust kernel): `python demos/web/server.py --port 8765` → open `http://127.0.0.1:8765` (see [demos/web/README.md](demos/web/README.md)).
+
 ---
 
 ## 🎯 Target Users & Mission
@@ -52,9 +58,11 @@ branchdb/
 ├── .github/workflows/ci.yml # Cross-platform CI (Linux / Windows / macOS)
 ├── crates/
 │   ├── branchdb-storage/    # M1 & M4: Single-file CoW B+Tree, Dual Meta Pages, CRC32C WAL, MVCC, Branch/Diff/Merge/GC
-│   ├── branchdb-core/       # M2, M3 & M5: Documents, Secondary Indexes, Property Graph, BM25, CoW HNSW, GraphRAG & Hybrid SQL
-│   ├── branchdb-mcp/        # M4 & M5: Native MCP Server (stdio JSON-RPC 2.0) exposing 14 AI Agent tools
+│   ├── branchdb-core/       # M2, M3 & M5: Documents, Secondary Indexes, Property Graph, BM25, CoW HNSW, GraphRAG, Semantic Diff/Merge & Hybrid SQL
+│   ├── branchdb-mcp/        # M4 & M5: Native MCP Server (stdio JSON-RPC 2.0) exposing 15 AI Agent tools
 │   └── branchdb-cli/        # Git-like CLI for KV, Branching, Documents, Full-Text, Vector, Hybrid & SQL queries
+├── demos/
+│   └── web/                 # Live Interactive Web Studio (Commit DAG, GraphRAG, Semantic Diff, Hybrid SQL, Auto-Play)
 └── bindings/
     └── python/              # M5: PyO3 + maturin Python extension (`import branchdb`)
 ```
@@ -66,6 +74,7 @@ branchdb/
 - **[Architecture Design](docs/ARCHITECTURE.md)** — Single-file CoW storage layout, dual Meta Page crash recovery, unified multi-model keyspace, and O(Δ) structural-sharing diff.
 - **[Development Roadmap & Plan](docs/ROADMAP.md)** — Detailed Milestone 1–5 engineering plan, task checklist, and acceptance criteria.
 - **[AI Agent MCP Server Guide](docs/MCP_GUIDE.md)** — Connect `branchdb-mcp` directly to Claude Code, Gemini CLI, and Cursor.
+- **[Hands-on Demos](demos/README.md)** — Python multi-agent parallel-memory script & Claude Code / Cursor MCP starter kit (one-command setup, prompts, end-to-end smoke test).
 
 ## Roadmap
 

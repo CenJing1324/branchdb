@@ -1,0 +1,383 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" role="img" aria-label="BranchDB Interactive Multi-Agent Branching, Semantic Diff, 3-Way Merge, and 4-Model GraphRAG SQL Animation">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090e1a"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="panelGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#131d31"/>
+      <stop offset="100%" stop-color="#0d1424"/>
+    </linearGradient>
+    <filter id="glowCyan" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glowRose" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <style><![CDATA[
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+      /* 12-second looping choreography */
+      .progress-fill {
+        transform-box: fill-box;
+        transform-origin: left center;
+        animation: progressBar 12s linear infinite;
+      }
+      @keyframes progressBar {
+        0% { transform: scaleX(0.02); }
+        100% { transform: scaleX(1); }
+      }
+
+      /* Phase badge highlights */
+      .ph1 { animation: ph1Anim 12s ease-in-out infinite; }
+      .ph2 { animation: ph2Anim 12s ease-in-out infinite; }
+      .ph3 { animation: ph3Anim 12s ease-in-out infinite; }
+      .ph4 { animation: ph4Anim 12s ease-in-out infinite; }
+      @keyframes ph1Anim { 0%, 24% { opacity: 1; } 26%, 98% { opacity: 0.35; } 100% { opacity: 1; } }
+      @keyframes ph2Anim { 0%, 23% { opacity: 0.35; } 26%, 49% { opacity: 1; } 51%, 100% { opacity: 0.35; } }
+      @keyframes ph3Anim { 0%, 48% { opacity: 0.35; } 51%, 74% { opacity: 1; } 76%, 100% { opacity: 0.35; } }
+      @keyframes ph4Anim { 0%, 73% { opacity: 0.35; } 76%, 98% { opacity: 1; } 100% { opacity: 0.35; } }
+
+      /* Fork curves animate in during 0s-2.5s */
+      .fork-line {
+        stroke-dasharray: 220;
+        stroke-dashoffset: 220;
+        animation: drawFork 12s ease-out infinite;
+      }
+      @keyframes drawFork {
+        0%, 4% { stroke-dashoffset: 220; opacity: 0.2; }
+        16%, 96% { stroke-dashoffset: 0; opacity: 1; }
+        100% { stroke-dashoffset: 220; opacity: 0.2; }
+      }
+
+      /* Agent commit nodes appear at 1.5s */
+      .agent-nodes {
+        animation: appearAgents 12s ease-out infinite;
+      }
+      @keyframes appearAgents {
+        0%, 10% { opacity: 0; }
+        18%, 96% { opacity: 1; }
+        100% { opacity: 0; }
+      }
+
+      /* Hallucination reject cross & fade at 3.5s-5.8s */
+      .bad-reject {
+        animation: rejectBad 12s ease-in-out infinite;
+      }
+      @keyframes rejectBad {
+        0%, 34% { opacity: 0; }
+        40%, 96% { opacity: 1; }
+        100% { opacity: 0; }
+      }
+
+      .bad-branch-dim {
+        animation: dimBad 12s ease-in-out infinite;
+      }
+      @keyframes dimBad {
+        0%, 12% { opacity: 0; }
+        18%, 37% { opacity: 1; }
+        42%, 96% { opacity: 0.38; }
+        100% { opacity: 0; }
+      }
+
+      /* Merge lines draw in during 50%-64% (6s-7.7s) */
+      .merge-line {
+        stroke-dasharray: 220;
+        stroke-dashoffset: 220;
+        animation: drawMerge 12s ease-out infinite;
+      }
+      @keyframes drawMerge {
+        0%, 49% { stroke-dashoffset: 220; opacity: 0; }
+        62%, 96% { stroke-dashoffset: 0; opacity: 1; }
+        100% { stroke-dashoffset: 220; opacity: 0; }
+      }
+
+      .merge-head {
+        animation: appearMerge 12s ease-out infinite;
+      }
+      @keyframes appearMerge {
+        0%, 58% { opacity: 0; }
+        65%, 96% { opacity: 1; }
+        100% { opacity: 0; }
+      }
+
+      /* Right panel transitions: Diff card (24%-56%) vs Merge card (56%-75%) vs SQL Hits (75%-98%) */
+      .card-diff { animation: showDiff 12s ease-in-out infinite; }
+      @keyframes showDiff {
+        0%, 20% { opacity: 0; }
+        25%, 52% { opacity: 1; }
+        56%, 100% { opacity: 0; }
+      }
+
+      .card-merge { animation: showMergeCard 12s ease-in-out infinite; }
+      @keyframes showMergeCard {
+        0%, 52% { opacity: 0; }
+        56%, 73% { opacity: 1; }
+        77%, 100% { opacity: 0; }
+      }
+
+      .card-sql { animation: showSqlCard 12s ease-in-out infinite; }
+      @keyframes showSqlCard {
+        0%, 73% { opacity: 0; }
+        77%, 96% { opacity: 1; }
+        100% { opacity: 0; }
+      }
+
+      .card-intro { animation: showIntroCard 12s ease-in-out infinite; }
+      @keyframes showIntroCard {
+        0%, 21% { opacity: 1; }
+        25%, 97% { opacity: 0; }
+        100% { opacity: 1; }
+      }
+
+      .pulse-dot { animation: pulseDot 2s ease-in-out infinite; }
+      @keyframes pulseDot {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.35; }
+      }
+    ]]></style>
+  </defs>
+
+  <!-- Outer Frame -->
+  <rect x="2" y="2" width="956" height="516" rx="14" fill="url(#bgGrad)" stroke="#1e293b" stroke-width="2"/>
+
+  <!-- Window Header -->
+  <path d="M 2 16 Q 2 2 16 2 L 944 2 Q 958 2 958 16 L 958 44 L 2 44 Z" fill="#0f172a"/>
+  <line x1="2" y1="44" x2="958" y2="44" stroke="#1e293b" stroke-width="1"/>
+  <circle cx="22" cy="23" r="5.5" fill="#fb7185"/>
+  <circle cx="40" cy="23" r="5.5" fill="#fbbf24"/>
+  <circle cx="58" cy="23" r="5.5" fill="#34d399"/>
+
+  <text x="82" y="27" fill="#e2e8f0" font-size="13" font-weight="700" class="sans">BranchDB</text>
+  <text x="150" y="27" fill="#64748b" font-size="12" class="mono">agent_memory.bdb  ·  1 Single File = Doc + Graph + BM25 + SQ8 HNSW</text>
+
+  <!-- Live badge -->
+  <rect x="780" y="12" width="162" height="22" rx="11" fill="#132236" stroke="#22d3ee" stroke-opacity="0.4"/>
+  <circle cx="794" cy="23" r="3.5" fill="#34d399" class="pulse-dot"/>
+  <text x="805" y="27" fill="#94a3b8" font-size="10.5" class="mono">0-Copy CoW Kernel</text>
+
+  <!-- Phase Stepper Bar -->
+  <g transform="translate(20, 56)">
+    <rect x="0" y="0" width="920" height="36" rx="8" fill="#111a2c" stroke="#1e293b"/>
+    <rect x="2" y="32" width="916" height="3" rx="1.5" fill="url(#accentGrad)" class="progress-fill"/>
+
+    <g class="ph1">
+      <text x="16" y="22" fill="#22d3ee" font-size="11.5" font-weight="700" class="mono">01 O(1) FORK</text>
+      <text x="112" y="22" fill="#94a3b8" font-size="11" class="sans">64µs · 0 B copied</text>
+    </g>
+    <g class="ph2">
+      <text x="244" y="22" fill="#fb7185" font-size="11.5" font-weight="700" class="mono">02 SEMANTIC DIFF</text>
+      <text x="366" y="22" fill="#94a3b8" font-size="11" class="sans">Catch hallucination</text>
+    </g>
+    <g class="ph3">
+      <text x="498" y="22" fill="#34d399" font-size="11.5" font-weight="700" class="mono">03 3-WAY MERGE</text>
+      <text x="614" y="22" fill="#94a3b8" font-size="11" class="sans">Zero index conflict</text>
+    </g>
+    <g class="ph4">
+      <text x="734" y="22" fill="#a78bfa" font-size="11.5" font-weight="700" class="mono">04 HYBRID SQL</text>
+      <text x="838" y="22" fill="#94a3b8" font-size="11" class="sans">4-Model RRF</text>
+    </g>
+  </g>
+
+  <!-- LEFT PANEL: Zero-Copy Multi-Agent Branching Commit DAG -->
+  <g transform="translate(20, 106)">
+    <rect x="0" y="0" width="510" height="270" rx="10" fill="url(#panelGrad)" stroke="#1e293b"/>
+    <text x="16" y="24" fill="#94a3b8" font-size="11" font-weight="700" class="mono">ZERO-COPY BRANCHING DAG (ISOLATED MULTI-AGENT MEMORY)</text>
+
+    <!-- Main baseline track -->
+    <line x1="36" y1="138" x2="132" y2="138" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
+    <line x1="132" y1="138" x2="438" y2="138" stroke="#22d3ee" stroke-width="2" stroke-dasharray="5 5" stroke-opacity="0.35"/>
+
+    <!-- Base Commit #8 -->
+    <circle cx="52" cy="138" r="6" fill="#0e7490" stroke="#22d3ee" stroke-width="2"/>
+    <text x="34" y="160" fill="#64748b" font-size="10" class="mono">#1 init</text>
+
+    <circle cx="132" cy="138" r="8" fill="#22d3ee" filter="url(#glowCyan)"/>
+    <rect x="94" y="106" width="76" height="20" rx="5" fill="#0e293b" stroke="#22d3ee" stroke-opacity="0.6"/>
+    <text x="132" y="120" text-anchor="middle" fill="#22d3ee" font-size="10.5" font-weight="700" class="mono">main #8</text>
+
+    <!-- Fork Bezier Curves -->
+    <path d="M 132 138 C 175 138, 175 68, 224 68 L 316 68" fill="none" stroke="#34d399" stroke-width="2.6" class="fork-line"/>
+    <path d="M 132 138 C 175 138, 175 138, 224 138 L 316 138" fill="none" stroke="#a78bfa" stroke-width="2.6" class="fork-line"/>
+    <path d="M 132 138 C 175 138, 175 212, 224 212 L 316 212" fill="none" stroke="#fb7185" stroke-width="2.6" class="fork-line"/>
+
+    <!-- Agent Branches & Nodes -->
+    <g class="agent-nodes">
+      <!-- agent-sre -->
+      <circle cx="255" cy="68" r="6" fill="#34d399"/>
+      <circle cx="316" cy="68" r="7" fill="#34d399"/>
+      <rect x="200" y="40" width="166" height="20" rx="5" fill="#0c2920" stroke="#34d399" stroke-opacity="0.65"/>
+      <text x="208" y="54" fill="#34d399" font-size="10" font-weight="700" class="mono">agent-sre</text>
+      <text x="272" y="54" fill="#cbd5e1" font-size="9.5" class="mono">+rca-pool-leak</text>
+
+      <!-- agent-perf -->
+      <circle cx="255" cy="138" r="6" fill="#a78bfa"/>
+      <circle cx="316" cy="138" r="7" fill="#a78bfa"/>
+      <rect x="200" y="110" width="174" height="20" rx="5" fill="#1e1635" stroke="#a78bfa" stroke-opacity="0.65"/>
+      <text x="208" y="124" fill="#a78bfa" font-size="10" font-weight="700" class="mono">agent-perf</text>
+      <text x="278" y="124" fill="#cbd5e1" font-size="9.5" class="mono">+opt-wal-cache</text>
+    </g>
+
+    <!-- agent-hallucinator -->
+    <g class="bad-branch-dim">
+      <circle cx="255" cy="212" r="6" fill="#fb7185"/>
+      <circle cx="316" cy="212" r="7" fill="#fb7185" filter="url(#glowRose)"/>
+      <rect x="192" y="226" width="194" height="20" rx="5" fill="#30121b" stroke="#fb7185" stroke-opacity="0.7"/>
+      <text x="200" y="240" fill="#fb7185" font-size="10" font-weight="700" class="mono">agent-bad</text>
+      <text x="262" y="240" fill="#fda4af" font-size="9.5" class="mono">corrupted svc-auth!</text>
+    </g>
+
+    <!-- Reject Stamp on agent-bad -->
+    <g class="bad-reject">
+      <line x1="334" y1="200" x2="356" y2="224" stroke="#fb7185" stroke-width="3" stroke-linecap="round"/>
+      <line x1="356" y1="200" x2="334" y2="224" stroke="#fb7185" stroke-width="3" stroke-linecap="round"/>
+      <rect x="366" y="200" width="128" height="24" rx="5" fill="#3b111d" stroke="#fb7185"/>
+      <text x="430" y="216" text-anchor="middle" fill="#fda4af" font-size="10" font-weight="700" class="mono">DISCARDED + GC</text>
+    </g>
+
+    <!-- 3-Way Merge Curves back to main #14 -->
+    <path d="M 316 68 C 378 68, 392 138, 438 138" fill="none" stroke="#34d399" stroke-width="2.8" class="merge-line"/>
+    <path d="M 316 138 L 438 138" fill="none" stroke="#a78bfa" stroke-width="2.8" class="merge-line"/>
+
+    <!-- Merged Commit #14 -->
+    <g class="merge-head">
+      <circle cx="438" cy="138" r="10" fill="#22d3ee" stroke="#ffffff" stroke-width="2" filter="url(#glowCyan)"/>
+      <rect x="394" y="96" width="102" height="24" rx="6" fill="#0d2c36" stroke="#22d3ee"/>
+      <text x="445" y="112" text-anchor="middle" fill="#67e8f9" font-size="10.5" font-weight="700" class="mono">main #14 ✓</text>
+      <text x="445" y="164" text-anchor="middle" fill="#34d399" font-size="9.5" class="mono">2-parent merge</text>
+    </g>
+
+    <!-- Single-File Footer inside Left Panel -->
+    <rect x="14" y="252" width="482" height="1" fill="#1e293b"/>
+    <text x="16" y="264" fill="#64748b" font-size="9.5" class="mono">All 4 models share 1 CoW B+Tree root per commit -> atomic branch, diff, merge, rollback</text>
+  </g>
+
+  <!-- RIGHT PANEL: Live Stage Inspector (Switches cleanly per phase) -->
+  <g transform="translate(544, 106)">
+    <rect x="0" y="0" width="396" height="270" rx="10" fill="url(#panelGrad)" stroke="#1e293b"/>
+
+    <!-- Phase 1 Card: 1 File vs 4 DBs -->
+    <g class="card-intro">
+      <text x="16" y="24" fill="#22d3ee" font-size="11" font-weight="700" class="mono">PHASE 01 · O(1) ZERO-COPY FORK</text>
+      <rect x="16" y="40" width="364" height="66" rx="8" fill="#0b1220" stroke="#22d3ee" stroke-opacity="0.4"/>
+      <text x="28" y="61" fill="#e2e8f0" font-size="11.5" font-weight="700" class="mono">db.create_branch("agent-sre", "main")</text>
+      <text x="28" y="80" fill="#34d399" font-size="11" class="mono">-> commit #8 · 64.4 µs · 0 bytes copied</text>
+      <text x="28" y="96" fill="#64748b" font-size="10" class="sans">3 concurrent agents start in isolated CoW sandboxes instantly</text>
+
+      <text x="16" y="132" fill="#94a3b8" font-size="10.5" font-weight="700" class="mono">1 SINGLE .BDB FILE REPLACES 4 DATABASES:</text>
+      <rect x="16" y="144" width="174" height="48" rx="7" fill="#0f1c2e" stroke="#38bdf8" stroke-opacity="0.4"/>
+      <text x="28" y="164" fill="#38bdf8" font-size="11" font-weight="700" class="mono">Documents + Index</text>
+      <text x="28" y="181" fill="#94a3b8" font-size="10" class="sans">Replaces SQLite / Postgres</text>
+
+      <rect x="202" y="144" width="178" height="48" rx="7" fill="#171631" stroke="#a78bfa" stroke-opacity="0.4"/>
+      <text x="214" y="164" fill="#a78bfa" font-size="11" font-weight="700" class="mono">SQ8 CoW HNSW</text>
+      <text x="214" y="181" fill="#94a3b8" font-size="10" class="sans">Replaces Qdrant / Chroma</text>
+
+      <rect x="16" y="202" width="174" height="48" rx="7" fill="#0f2321" stroke="#34d399" stroke-opacity="0.4"/>
+      <text x="28" y="222" fill="#34d399" font-size="11" font-weight="700" class="mono">Property Graph</text>
+      <text x="28" y="239" fill="#94a3b8" font-size="10" class="sans">Replaces Neo4j (k-hop BFS)</text>
+
+      <rect x="202" y="202" width="178" height="48" rx="7" fill="#231c12" stroke="#fbbf24" stroke-opacity="0.4"/>
+      <text x="214" y="222" fill="#fbbf24" font-size="11" font-weight="700" class="mono">CJK + EN BM25</text>
+      <text x="214" y="239" fill="#94a3b8" font-size="10" class="sans">Replaces Meilisearch / ES</text>
+    </g>
+
+    <!-- Phase 2 Card: Semantic Diff Catches Hallucination -->
+    <g class="card-diff">
+      <text x="16" y="24" fill="#fb7185" font-size="11" font-weight="700" class="mono">PHASE 02 · O(Δ) SEMANTIC DIFF (main -> agent-bad)</text>
+      <rect x="16" y="38" width="364" height="24" rx="5" fill="#1e1522" stroke="#fb7185" stroke-opacity="0.4"/>
+      <text x="26" y="54" fill="#fda4af" font-size="10" class="mono">3 semantic changes · 24 derived index keys filtered · 277 µs</text>
+
+      <rect x="16" y="72" width="364" height="74" rx="7" fill="#21121a" stroke="#fbbf24" stroke-opacity="0.6"/>
+      <text x="26" y="90" fill="#fbbf24" font-size="10.5" font-weight="700" class="mono">~ doc memories/svc-auth  [FIELD DIFF]</text>
+      <text x="34" y="108" fill="#fb7185" font-size="10" class="mono">- status: "active"  (conf: 0.98)</text>
+      <text x="34" y="124" fill="#fda4af" font-size="10" class="mono">+ status: "deprecated_hallucination" (0.21)</text>
+      <text x="34" y="139" fill="#94a3b8" font-size="9.5" class="sans">Hallucinated agent tried to disable production JWT auth!</text>
+
+      <rect x="16" y="156" width="364" height="44" rx="7" fill="#1e1118" stroke="#fb7185" stroke-opacity="0.5"/>
+      <text x="26" y="174" fill="#fb7185" font-size="10.5" font-weight="700" class="mono">+ doc memories/bad-dns-guess</text>
+      <text x="26" y="191" fill="#fb7185" font-size="10" class="mono">+ edge svc-gateway -[false_blame]-> bad-dns-guess</text>
+
+      <rect x="16" y="212" width="364" height="42" rx="7" fill="#0d261e" stroke="#34d399" stroke-opacity="0.6"/>
+      <text x="28" y="230" fill="#34d399" font-size="11" font-weight="700" class="mono">ACTION: db.delete_branch("agent-bad"); db.gc()</text>
+      <text x="28" y="246" fill="#a7f3d0" font-size="10" class="sans">Result: main stays 100% clean · orphan pages reclaimed</text>
+    </g>
+
+    <!-- Phase 3 Card: Conflict-Free 3-Way Semantic Merge -->
+    <g class="card-merge">
+      <text x="16" y="24" fill="#34d399" font-size="11" font-weight="700" class="mono">PHASE 03 · CONFLICT-FREE 3-WAY SEMANTIC MERGE</text>
+      <rect x="16" y="42" width="364" height="58" rx="7" fill="#0d241e" stroke="#34d399" stroke-opacity="0.5"/>
+      <text x="26" y="61" fill="#34d399" font-size="10.5" font-weight="700" class="mono">1. db.merge("agent-sre", "main")</text>
+      <text x="26" y="79" fill="#cbd5e1" font-size="10" class="mono">-> FastForward #11 (0 bytes copied)</text>
+      <text x="26" y="93" fill="#94a3b8" font-size="9.5" class="mono">+ rca-pool-leak + 2 GraphRAG edges</text>
+
+      <rect x="16" y="112" width="364" height="72" rx="7" fill="#171630" stroke="#a78bfa" stroke-opacity="0.55"/>
+      <text x="26" y="131" fill="#a78bfa" font-size="10.5" font-weight="700" class="mono">2. db.merge("agent-perf", "main")</text>
+      <text x="26" y="149" fill="#cbd5e1" font-size="10" class="mono">-> Merged #14 (LCA=#8, conflicts=0)</text>
+      <text x="26" y="165" fill="#94a3b8" font-size="9.5" class="sans">Canonical entities merged cleanly; BM25 stats, scalar</text>
+      <text x="26" y="178" fill="#94a3b8" font-size="9.5" class="sans">indexes, and CoW HNSW graph updated atomically!</text>
+
+      <rect x="16" y="196" width="364" height="58" rx="7" fill="#0d1e2b" stroke="#22d3ee" stroke-opacity="0.5"/>
+      <text x="26" y="216" fill="#22d3ee" font-size="11" font-weight="700" class="mono">SINGLE ATOMIC COMMIT #14</text>
+      <text x="26" y="234" fill="#cbd5e1" font-size="10" class="mono">Docs: 6  ·  Edges: 6  ·  BM25: synced  ·  HNSW: 99.7% R@10</text>
+      <text x="26" y="248" fill="#64748b" font-size="9.5" class="mono">CRC32C WAL + Dual Meta Pages (crash-safe)</text>
+    </g>
+
+    <!-- Phase 4 Card: 4-Model GraphRAG RRF Hits -->
+    <g class="card-sql">
+      <text x="16" y="24" fill="#a78bfa" font-size="11" font-weight="700" class="mono">PHASE 04 · 4-MODEL GRAPHRAG RRF RESULTS (2.1 ms)</text>
+
+      <rect x="16" y="42" width="364" height="62" rx="7" fill="#0e1b28" stroke="#34d399" stroke-opacity="0.6"/>
+      <text x="26" y="61" fill="#34d399" font-size="11" font-weight="700" class="mono">#1 rca-pool-leak</text>
+      <text x="290" y="61" fill="#22d3ee" font-size="10.5" font-weight="700" class="mono">RRF 0.0489</text>
+      <text x="26" y="77" fill="#e2e8f0" font-size="10.5" class="sans">根因定位：连接池未释放导致 504 超时 (agent-sre)</text>
+      <text x="26" y="94" fill="#60a5fa" font-size="9.5" class="mono">BM25: 4.12   ·   HNSW: 0.99   ·   Graph: 0.96</text>
+
+      <rect x="16" y="114" width="364" height="62" rx="7" fill="#0e1726" stroke="#22d3ee" stroke-opacity="0.45"/>
+      <text x="26" y="133" fill="#22d3ee" font-size="11" font-weight="700" class="mono">#2 svc-gateway</text>
+      <text x="290" y="133" fill="#22d3ee" font-size="10.5" font-weight="700" class="mono">RRF 0.0321</text>
+      <text x="26" y="149" fill="#e2e8f0" font-size="10.5" class="sans">API Gateway 延迟告警 (P99=2.4s)</text>
+      <text x="26" y="166" fill="#60a5fa" font-size="9.5" class="mono">BM25: 2.85   ·   HNSW: 0.74   ·   Graph: 0.95</text>
+
+      <rect x="16" y="186" width="364" height="62" rx="7" fill="#151428" stroke="#a78bfa" stroke-opacity="0.5"/>
+      <text x="26" y="205" fill="#a78bfa" font-size="11" font-weight="700" class="mono">#3 opt-wal-cache</text>
+      <text x="290" y="205" fill="#22d3ee" font-size="10.5" font-weight="700" class="mono">RRF 0.0198</text>
+      <text x="26" y="221" fill="#e2e8f0" font-size="10.5" class="sans">性能优化：WAL + SQ8 缓存降低延迟 62% (agent-perf)</text>
+      <text x="26" y="238" fill="#34d399" font-size="9.5" class="mono">Surfaced via WITH GRAPH(hops=1) · Time-travel @#8 ready</text>
+    </g>
+  </g>
+
+  <!-- BOTTOM TERMINAL BAR: Branch-Aware Hybrid SQL -->
+  <g transform="translate(20, 390)">
+    <rect x="0" y="0" width="920" height="110" rx="10" fill="#070b13" stroke="#1e293b"/>
+    <text x="16" y="22" fill="#64748b" font-size="10.5" font-weight="700" class="mono">BRANCH-AWARE HYBRID SQL  ·  1 QUERY ACROSS FILTER + BM25 + HNSW VECTOR + PROPERTY GRAPH + TIME-TRAVEL</text>
+    <line x1="16" y1="31" x2="904" y2="31" stroke="#1e293b"/>
+
+    <text x="18" y="54" fill="#a78bfa" font-size="12.5" font-weight="700" class="mono">SELECT</text>
+    <text x="72" y="54" fill="#e2e8f0" font-size="12.5" class="mono">id, title, author</text>
+    <text x="212" y="54" fill="#a78bfa" font-size="12.5" font-weight="700" class="mono">FROM</text>
+    <text x="252" y="54" fill="#22d3ee" font-size="12.5" font-weight="700" class="mono">memories@main</text>
+    <text x="366" y="54" fill="#64748b" font-size="11.5" class="mono">-- or memories@#8 for O(1) time-travel!</text>
+
+    <text x="18" y="76" fill="#a78bfa" font-size="12.5" font-weight="700" class="mono">WHERE</text>
+    <text x="64" y="76" fill="#e2e8f0" font-size="12.5" class="mono">status = 'verified'</text>
+    <text x="220" y="76" fill="#a78bfa" font-size="12.5" font-weight="700" class="mono">AND</text>
+    <text x="252" y="76" fill="#60a5fa" font-size="12.5" class="mono">body MATCH '连接池 超时'</text>
+    <text x="434" y="76" fill="#a78bfa" font-size="12.5" font-weight="700" class="mono">AND</text>
+    <text x="466" y="76" fill="#c084fc" font-size="12.5" class="mono">emb NEAR [0.25, 0.90, 0.35, ...]</text>
+
+    <text x="18" y="98" fill="#34d399" font-size="12.5" font-weight="700" class="mono">WITH GRAPH</text>
+    <text x="98" y="98" fill="#34d399" font-size="12.5" class="mono">(hops=1, dir='both')</text>
+    <text x="260" y="98" fill="#a78bfa" font-size="12.5" font-weight="700" class="mono">LIMIT</text>
+    <text x="304" y="98" fill="#e2e8f0" font-size="12.5" class="mono">5;</text>
+    <text x="636" y="98" fill="#64748b" font-size="11" class="mono">Rust · Python (PyO3) · MCP (14 tools) · CLI</text>
+  </g>
+</svg>
