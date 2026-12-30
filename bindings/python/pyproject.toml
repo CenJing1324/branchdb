@@ -6,7 +6,7 @@ build-backend = "maturin"
 name = "branchdb"
 version = "0.1.0"
 description = "AI-Native single-file zero-copy branchable multi-model embedded database (Documents + Graph + BM25 + CoW HNSW)."
-readme = "../../README.md"
+readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT OR Apache-2.0" }
 classifiers = [

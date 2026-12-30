@@ -281,6 +281,58 @@ pub fn vec_node_key(collection: &str, field: &str, node_id: u64) -> Vec<u8> {
     k
 }
 
+/// Parse `(collection, doc_id)` from a document key `[0x01][collection\0][doc_id]`.
+pub fn parse_doc_key_full(key: &[u8]) -> Option<(String, String)> {
+    if key.first().copied() != Some(NS_DOC) {
+        return None;
+    }
+    let rest = &key[1..];
+    let sep = rest.iter().position(|&b| b == 0)?;
+    let collection = String::from_utf8(rest[..sep].to_vec()).ok()?;
+    let doc_id = String::from_utf8(rest[sep + 1..].to_vec()).ok()?;
+    Some((collection, doc_id))
+}
+
+/// Parse `(src, label, dst)` from a Graph Out-Edge key `[0x03][src\0][label\0][dst]`.
+pub fn parse_edge_out_key_full(key: &[u8]) -> Option<(String, String, String)> {
+    if key.first().copied() != Some(NS_EDGE_OUT) {
+        return None;
+    }
+    let rest = &key[1..];
+    let sep1 = rest.iter().position(|&b| b == 0)?;
+    let src = String::from_utf8(rest[..sep1].to_vec()).ok()?;
+    let rest2 = &rest[sep1 + 1..];
+    let sep2 = rest2.iter().position(|&b| b == 0)?;
+    let label = String::from_utf8(rest2[..sep2].to_vec()).ok()?;
+    let dst = String::from_utf8(rest2[sep2 + 1..].to_vec()).ok()?;
+    Some((src, label, dst))
+}
+
+/// Parse `collection` from a schema key `[0x08][collection\0]`.
+pub fn parse_schema_key_full(key: &[u8]) -> Option<String> {
+    if key.first().copied() != Some(NS_SCHEMA) || key.len() < 3 || *key.last()? != 0 {
+        return None;
+    }
+    String::from_utf8(key[1..key.len() - 1].to_vec()).ok()
+}
+
+/// Returns `true` for keys belonging to derived multi-model indexes maintained automatically
+/// by `MultiModelTxn` (`0x02` secondary index, `0x04` reverse graph edge, `0x05..0x07` BM25 FTS,
+/// `0x09` CoW HNSW vector index).
+pub fn is_derived_index_key(key: &[u8]) -> bool {
+    matches!(
+        key.first().copied(),
+        Some(
+            NS_IDX
+                | NS_EDGE_IN
+                | NS_FTS_POSTING
+                | NS_FTS_STATS
+                | NS_FTS_DF
+                | NS_VECTOR
+        )
+    )
+}
+
 /// Compute the exclusive upper bound for a B+Tree prefix scan.
 pub fn prefix_upper_bound(prefix: &[u8]) -> Option<Vec<u8>> {
     let mut upper = prefix.to_vec();

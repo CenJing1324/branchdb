@@ -160,6 +160,32 @@ impl BranchDb {
         Ok(self.storage.diff_commits(from_commit, to_commit)?)
     }
 
+    /// Human- and AI-readable O(Δ) semantic diff between two branches (Documents, Field Diffs,
+    /// Property Graph Edges, and Schemas; derived index noise filtered out).
+    pub fn semantic_diff_branches(
+        &self,
+        from_branch: &str,
+        to_branch: &str,
+    ) -> Result<crate::semantic::SemanticDiff> {
+        let (entries, stats) = self.storage.diff_branches(from_branch, to_branch)?;
+        crate::semantic::build_semantic_diff(entries, stats)
+    }
+
+    /// Human- and AI-readable O(Δ) semantic diff between two historical commits.
+    pub fn semantic_diff_commits(
+        &self,
+        from_commit: CommitId,
+        to_commit: CommitId,
+    ) -> Result<crate::semantic::SemanticDiff> {
+        let (entries, stats) = self.storage.diff_commits(from_commit, to_commit)?;
+        crate::semantic::build_semantic_diff(entries, stats)
+    }
+
+    /// Semantic multi-model 3-way merge of `source_branch` into `target_branch`.
+    ///
+    /// Fast-forwards in O(1) when possible; on divergent branches, detects conflicts only on
+    /// canonical entities (Documents, Edges, Schemas, raw KV) and incrementally updates
+    /// secondary, BM25, and CoW HNSW indexes so parallel agent branches merge cleanly.
     pub fn merge(
         &self,
         source_branch: &str,
@@ -167,9 +193,7 @@ impl BranchDb {
         strategy: MergeStrategy,
         message: Option<&str>,
     ) -> Result<MergeResult> {
-        Ok(self
-            .storage
-            .merge(source_branch, target_branch, strategy, message)?)
+        crate::semantic::semantic_merge(self, source_branch, target_branch, strategy, message)
     }
 
     pub fn gc(&self) -> Result<GcReport> {
@@ -761,6 +785,14 @@ impl<'a> MultiModelTxn<'a> {
         Ok(true)
     }
 
+    pub(crate) fn put_raw(&mut self, key: Vec<u8>, val: Vec<u8>) {
+        self.overlay_put(key, val);
+    }
+
+    pub(crate) fn delete_raw(&mut self, key: Vec<u8>) {
+        self.overlay_delete(key);
+    }
+
     /// Atomically commit all staged document, index, graph, and FTS mutations as a single commit.
     pub fn commit(self, message: &str) -> Result<CommitId> {
         let mut storage_tx = self.storage.begin_write(&self.branch)?;
@@ -775,5 +807,21 @@ impl<'a> MultiModelTxn<'a> {
             }
         }
         Ok(storage_tx.commit(message)?)
+    }
+
+    /// Atomically commit all staged mutations as a 2-parent merge commit.
+    pub(crate) fn commit_merge(self, second_parent: CommitId, message: &str) -> Result<CommitId> {
+        let mut storage_tx = self.storage.begin_write(&self.branch)?;
+        for (k, v) in self.staged {
+            match v {
+                Some(bytes) => {
+                    storage_tx.put(k, bytes);
+                }
+                None => {
+                    storage_tx.delete(k);
+                }
+            }
+        }
+        Ok(storage_tx.commit_merge(second_parent, message)?)
     }
 }

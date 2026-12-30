@@ -126,7 +126,7 @@ impl Database {
                                 WalOp::Delete(k) => WriteOp::Delete(k),
                             })
                             .collect();
-                        db.commit_write_txn(&frame.branch, base_cid, ops, &frame.message)?;
+                        db.commit_write_txn(&frame.branch, base_cid, None, ops, &frame.message)?;
                     }
                 }
             }
@@ -345,6 +345,19 @@ impl Database {
     pub fn list_branches(&self) -> Result<Vec<(String, CommitId)>> {
         let pager = self.pager.read().unwrap();
         list_all_branches(&*pager, pager.meta().catalog_root)
+    }
+
+    /// Return the current head `CommitId` of `branch`.
+    pub fn branch_head(&self, branch: &str) -> Result<CommitId> {
+        let pager = self.pager.read().unwrap();
+        get_branch_head(&*pager, pager.meta().catalog_root, branch)?
+            .ok_or_else(|| StorageError::BranchNotFound(branch.to_string()))
+    }
+
+    /// Find the Lowest Common Ancestor (LCA) of two commits in the commit DAG.
+    pub fn find_lca(&self, a: CommitId, b: CommitId) -> Result<Option<CommitId>> {
+        let pager = self.pager.read().unwrap();
+        find_lca(&*pager, pager.meta().catalog_root, a, b)
     }
 
     /// Walk commit history of `branch` (newest first, BFS over merge parents).
@@ -677,6 +690,7 @@ impl Database {
         &self,
         branch: &str,
         expected_base: CommitId,
+        second_parent: Option<CommitId>,
         ops: Vec<WriteOp>,
         message: &str,
     ) -> Result<CommitId> {
@@ -694,15 +708,23 @@ impl Database {
             )));
         }
 
+        if let Some(sp) = second_parent {
+            if get_commit(&*pager, catalog, sp)?.is_none() {
+                return Err(StorageError::CommitNotFound(sp));
+            }
+        }
+
         let base_rec = get_commit(&*pager, catalog, current_head)?
             .ok_or(StorageError::CommitNotFound(current_head))?;
 
         let free_pool = load_freelist(&pager, meta.freelist_root)?;
         let tx_id = meta.tx_id + 1;
 
-        // If WAL mode is enabled, durably append the sequential CRC32C frame first.
+        // If WAL mode is enabled and this is a standard 1-parent commit, durably append the
+        // sequential CRC32C frame first. Merge commits (2 parents) sync directly to `.bdb`
+        // and truncate any pending WAL so the 2-parent DAG link is always preserved on crash.
         let mut wal_guard = self.wal.lock().unwrap();
-        let wal_active = wal_guard.enabled;
+        let wal_active = wal_guard.enabled && second_parent.is_none();
         if wal_active {
             let wal_ops: Vec<WalOp> = ops
                 .iter()
@@ -736,9 +758,13 @@ impl Database {
         }
 
         let new_commit_id = meta.next_commit_id;
+        let mut parents = vec![current_head];
+        if let Some(sp) = second_parent {
+            parents.push(sp);
+        }
         let record = CommitRecord {
             id: new_commit_id,
-            parents: vec![current_head],
+            parents,
             timestamp_ms: now_ms(),
             root_page: root,
             message: message.to_string(),
@@ -767,6 +793,10 @@ impl Database {
             }
         } else {
             pager.commit_write_buffer(dirty_pages, meta)?;
+            if wal_guard.enabled && wal_guard.pending_commits > 0 {
+                wal_guard.writer.truncate()?;
+                wal_guard.pending_commits = 0;
+            }
         }
         Ok(new_commit_id)
     }
@@ -831,7 +861,18 @@ impl<'a> WriteTxn<'a> {
     /// Atomically apply all staged operations as a new Commit on the target branch.
     pub fn commit(self, message: &str) -> Result<CommitId> {
         self.db
-            .commit_write_txn(&self.branch, self.base_commit, self.ops, message)
+            .commit_write_txn(&self.branch, self.base_commit, None, self.ops, message)
+    }
+
+    /// Atomically apply all staged operations as a 2-parent merge Commit on the target branch.
+    pub fn commit_merge(self, second_parent: CommitId, message: &str) -> Result<CommitId> {
+        self.db.commit_write_txn(
+            &self.branch,
+            self.base_commit,
+            Some(second_parent),
+            self.ops,
+            message,
+        )
     }
 }
 

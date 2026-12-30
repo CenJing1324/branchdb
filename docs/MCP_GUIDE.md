@@ -37,7 +37,7 @@ cargo build --release -p branchdb-mcp
 }
 ```
 
-## Exposed Agent Tools (14)
+## Exposed Agent Tools (15)
 
 | Category | Tool | What it enables for AI Agents |
 | :--- | :--- | :--- |
@@ -49,6 +49,7 @@ cargo build --release -p branchdb-mcp
 | **Knowledge Graph** | `graph_link` / `graph_unlink` | Create or remove directed, labeled, weighted edges |
 | | `graph_traverse` | Cycle-safe k-hop BFS neighborhood expansion |
 | **Git-like Branching** | `branch_create` | O(1) zero-copy branch for isolated agent runs (0 bytes copied) |
+| | `branch_delete` | Delete a failed/merged branch (`main` protected) and optionally run GC |
 | | `branch_list` / `branch_log` | Inspect active branches and commit DAG history |
 | | `branch_diff` | O(Δ) structural-sharing diff between two branches |
 | | `branch_merge` | 3-way merge (`fail` / `source` / `target` conflict strategies) |

@@ -88,7 +88,7 @@ fn full_agent_mcp_lifecycle_branch_hybrid_diff_merge_rollback() {
         Value::Array(t) => t,
         _ => panic!("expected tools array"),
     };
-    assert_eq!(tools.len(), 14);
+    assert_eq!(tools.len(), 15);
 
     // 2. Seed initial production memory on `main`
     let put_main = call_tool(
@@ -197,17 +197,22 @@ fn full_agent_mcp_lifecycle_branch_hybrid_diff_merge_rollback() {
         Some(&Value::Int(0))
     );
 
-    // 6. Diff `main` vs `agent-run-1`, merge into `main`, then rollback `main` to `base_commit`!
+    // 6. Semantic diff `main` vs `agent-run-1`, merge into `main`, then rollback `main` to `base_commit`!
     let diff = call_tool(
         &server,
         10,
         "branch_diff",
         r#"{"from_branch":"main","to_branch":"agent-run-1"}"#,
     );
+    // Semantic diff reports exactly 2 added docs (m2, m3) + 1 added edge (m2->m3) = 3!
+    assert_eq!(
+        diff.as_object().unwrap().get("total_changes"),
+        Some(&Value::Int(3))
+    );
     assert!(
         diff.as_object()
             .unwrap()
-            .get("total_changes")
+            .get("index_key_changes")
             .unwrap()
             .as_i64()
             .unwrap()
@@ -261,4 +266,22 @@ fn full_agent_mcp_lifecycle_branch_hybrid_diff_merge_rollback() {
         sql_res.as_object().unwrap().get("count"),
         Some(&Value::Int(3))
     );
+
+    // 8. Delete experimental branch and reclaim orphan commits/pages via `branch_delete`
+    let del_res = call_tool(
+        &server,
+        16,
+        "branch_delete",
+        r#"{"name":"agent-run-1","gc":true}"#,
+    );
+    assert_eq!(
+        del_res.as_object().unwrap().get("status"),
+        Some(&Value::from("deleted"))
+    );
+    let branches_after = call_tool(&server, 17, "branch_list", r#"{}"#);
+    let branch_arr = match branches_after.as_object().unwrap().get("branches").unwrap() {
+        Value::Array(a) => a,
+        _ => panic!("expected branches array"),
+    };
+    assert_eq!(branch_arr.len(), 1);
 }

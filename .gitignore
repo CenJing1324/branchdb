@@ -1,6 +1,12 @@
 /target
+target/
 *.bdb
 *.bdb-wal
 Cargo.lock
+.venv/
+__pycache__/
+*.pyc
+*.whl
+demos/mcp_starter/generated/
 .DS_Store
 Thumbs.db

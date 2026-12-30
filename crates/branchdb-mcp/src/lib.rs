@@ -9,10 +9,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use branchdb_core::{
-    BranchDb, CollectionSchema, DEFAULT_BRANCH, DiffEntry, Direction, DistanceMetric, Document,
+    BranchDb, CollectionSchema, CoreError, DEFAULT_BRANCH, Direction, DistanceMetric, Document,
     Edge, Filter, FusionStrategy, MergeResult, MergeStrategy, Result as CoreResult, Value,
-    VectorIndexConfig, VectorQuantization,
+    VectorIndexConfig, VectorQuantization, format_conflict_key,
 };
+use branchdb_core::engine::BranchView;
 
 const MCP_PROTOCOL_VERSION: &str = "2024-11-05";
 const SERVER_NAME: &str = "branchdb-mcp";
@@ -102,6 +103,7 @@ impl McpServer {
             "graph_unlink" => self.tool_graph_unlink(args),
             "graph_traverse" => self.tool_graph_traverse(args),
             "branch_create" => self.tool_branch_create(args),
+            "branch_delete" => self.tool_branch_delete(args),
             "branch_list" => self.tool_branch_list(),
             "branch_log" => self.tool_branch_log(args),
             "branch_diff" => self.tool_branch_diff(args),
@@ -417,6 +419,34 @@ impl McpServer {
         .to_json())
     }
 
+    fn tool_branch_delete(&self, args: &BTreeMap<String, Value>) -> Result<String, String> {
+        let name = req_str(args, "name")?;
+        let run_gc = args
+            .get("gc")
+            .and_then(|v| match v {
+                Value::Bool(b) => Some(*b),
+                _ => None,
+            })
+            .unwrap_or(true);
+        self.db.delete_branch(name).map_err(|e| e.to_string())?;
+        if run_gc {
+            let report = self.db.gc().map_err(|e| e.to_string())?;
+            Ok(obj_value(&[
+                ("status", Value::from("deleted")),
+                ("branch", Value::from(name)),
+                ("reclaimed_pages", Value::Int(report.reclaimed_pages as i64)),
+                ("pruned_commits", Value::Int(report.pruned_commits as i64)),
+            ])
+            .to_json())
+        } else {
+            Ok(obj_value(&[
+                ("status", Value::from("deleted")),
+                ("branch", Value::from(name)),
+            ])
+            .to_json())
+        }
+    }
+
     fn tool_branch_list(&self) -> Result<String, String> {
         let branches = self.db.list_branches().map_err(|e| e.to_string())?;
         let items: Vec<Value> = branches
@@ -459,53 +489,18 @@ impl McpServer {
     fn tool_branch_diff(&self, args: &BTreeMap<String, Value>) -> Result<String, String> {
         let from = req_str(args, "from_branch")?;
         let to = req_str(args, "to_branch")?;
-        let (entries, stats) = self
+        let diff = self
             .db
-            .diff_branches(from, to)
+            .semantic_diff_branches(from, to)
             .map_err(|e| e.to_string())?;
 
-        let mut added = 0i64;
-        let mut removed = 0i64;
-        let mut modified = 0i64;
-        let mut sample_changes = Vec::new();
-        for e in &entries {
-            match e {
-                DiffEntry::Added { key, .. } => {
-                    added += 1;
-                    if sample_changes.len() < 30 {
-                        sample_changes.push(format!("+ {}", describe_key(key)));
-                    }
-                }
-                DiffEntry::Removed { key, .. } => {
-                    removed += 1;
-                    if sample_changes.len() < 30 {
-                        sample_changes.push(format!("- {}", describe_key(key)));
-                    }
-                }
-                DiffEntry::Modified { key, .. } => {
-                    modified += 1;
-                    if sample_changes.len() < 30 {
-                        sample_changes.push(format!("~ {}", describe_key(key)));
-                    }
-                }
-            }
-        }
-
-        Ok(obj_value(&[
-            ("from_branch", Value::from(from)),
-            ("to_branch", Value::from(to)),
-            ("total_changes", Value::Int(entries.len() as i64)),
-            ("added", Value::Int(added)),
-            ("removed", Value::Int(removed)),
-            ("modified", Value::Int(modified)),
-            ("pages_visited", Value::Int(stats.pages_visited as i64)),
-            ("skipped_subtrees", Value::Int(stats.skipped_subtrees as i64)),
-            (
-                "changes",
-                Value::Array(sample_changes.into_iter().map(Value::from).collect()),
-            ),
-        ])
-        .to_json())
+        let mut map = match diff.to_value() {
+            Value::Object(m) => m,
+            _ => BTreeMap::new(),
+        };
+        map.insert("from_branch".to_string(), Value::from(from));
+        map.insert("to_branch".to_string(), Value::from(to));
+        Ok(Value::Object(map).to_json())
     }
 
     fn tool_branch_merge(&self, args: &BTreeMap<String, Value>) -> Result<String, String> {
@@ -518,10 +513,14 @@ impl McpServer {
             Some(other) => return Err(format!("unknown merge strategy '{other}'")),
         };
         let message = opt_str(args, "message");
-        let res = self
-            .db
-            .merge(source, target, strategy, message)
-            .map_err(|e| e.to_string())?;
+        let res = self.db.merge(source, target, strategy, message).map_err(|e| {
+            if let CoreError::Storage(branchdb_storage_err) = &e {
+                if let Some(msg) = format_merge_conflict_error(branchdb_storage_err) {
+                    return msg;
+                }
+            }
+            e.to_string()
+        })?;
 
         let out = match res {
             MergeResult::AlreadyUpToDate { commit_id } => obj_value(&[
@@ -563,7 +562,7 @@ impl McpServer {
         .to_json())
     }
 
-    fn open_view(&self, args: &BTreeMap<String, Value>) -> Result<branchdb_core::BranchView, String> {
+    fn open_view(&self, args: &BTreeMap<String, Value>) -> Result<BranchView, String> {
         if let Some(cid) = opt_usize(args, "commit_id") {
             self.db
                 .view_at_commit(cid as u64)
@@ -575,19 +574,16 @@ impl McpServer {
     }
 }
 
-fn describe_key(key: &[u8]) -> String {
-    match key.first().copied() {
-        Some(0x01) => format!("doc:{}", String::from_utf8_lossy(&key[1..]).replace('\0', "/")),
-        Some(0x02) => "idx:<entry>".to_string(),
-        Some(0x03) => format!("edge_out:{}", String::from_utf8_lossy(&key[1..]).replace('\0', "->")),
-        Some(0x04) => format!("edge_in:{}", String::from_utf8_lossy(&key[1..]).replace('\0', "<-")),
-        Some(0x05) => "fts_posting:<entry>".to_string(),
-        Some(0x06) => "fts_stats:<entry>".to_string(),
-        Some(0x07) => "fts_df:<entry>".to_string(),
-        Some(0x08) => format!("schema:{}", String::from_utf8_lossy(&key[1..]).replace('\0', "")),
-        Some(0x09) => "hnsw_vector:<entry>".to_string(),
-        _ => String::from_utf8_lossy(key).to_string(),
+fn format_merge_conflict_error(err: &branchdb_core::StorageError) -> Option<String> {
+    if let branchdb_core::StorageError::MergeConflict { keys } = err {
+        let formatted: Vec<String> = keys.iter().map(|k| format_conflict_key(k)).collect();
+        return Some(format!(
+            "merge conflict on {} entity/key(s): [{}]",
+            formatted.len(),
+            formatted.join(", ")
+        ));
     }
+    None
 }
 
 fn parse_direction(s: Option<&str>) -> Result<Direction, String> {
@@ -823,6 +819,15 @@ fn build_tools_list() -> Value {
             &[
                 ("name", "string", "New branch name"),
                 ("from", "string", "Source branch (default 'main')"),
+            ],
+            &["name"],
+        ),
+        tool_def(
+            "branch_delete",
+            "Delete a non-protected branch (cannot delete 'main') and optionally run GC to reclaim orphan commits/pages.",
+            &[
+                ("name", "string", "Branch name to delete"),
+                ("gc", "boolean", "Run reachability GC after deleting (default true)"),
             ],
             &["name"],
         ),

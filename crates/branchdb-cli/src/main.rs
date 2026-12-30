@@ -2,8 +2,9 @@ use std::env;
 use std::process;
 
 use branchdb_core::{
-    BranchDb, CollectionSchema, DEFAULT_BRANCH, DiffEntry, Direction, DistanceMetric, Document,
-    Edge, MergeResult, MergeStrategy, VectorIndexConfig, VectorQuantization, parse_vector_json,
+    BranchDb, CollectionSchema, CoreError, DEFAULT_BRANCH, DiffEntry, Direction, DistanceMetric,
+    Document, Edge, MergeResult, MergeStrategy, VectorIndexConfig, VectorQuantization,
+    format_conflict_key, parse_vector_json,
 };
 use branchdb_storage::{Database, StorageError};
 
@@ -23,7 +24,7 @@ USAGE:
   branchdb branch <db_file> delete <name>
   branchdb branch <db_file> reset <name> <commit_id>
   branchdb log <db_file> [--branch <name>] [--limit <n>]
-  branchdb diff <db_file> <from_branch> <to_branch>
+  branchdb diff <db_file> <from_branch> <to_branch> [--raw]
   branchdb merge <db_file> <source_branch> <target_branch> [--strategy fail|source|target]
   branchdb gc <db_file>
   branchdb stats <db_file>
@@ -476,38 +477,54 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         "diff" => {
             if rest.len() < 2 {
-                return Err("usage: branchdb diff <db_file> <from_branch> <to_branch>".into());
+                return Err("usage: branchdb diff <db_file> <from_branch> <to_branch> [--raw]".into());
             }
-            let db = Database::open(db_path)?;
-            let (entries, stats) = db.diff_branches(&rest[0], &rest[1])?;
-            for e in &entries {
-                match e {
-                    DiffEntry::Added { key, value } => {
-                        println!("+ {} = {}", format_bytes(key), format_bytes(value));
-                    }
-                    DiffEntry::Removed { key, old_value } => {
-                        println!("- {} = {}", format_bytes(key), format_bytes(old_value));
-                    }
-                    DiffEntry::Modified {
-                        key,
-                        old_value,
-                        new_value,
-                    } => {
-                        println!(
-                            "~ {} : {} -> {}",
-                            format_bytes(key),
-                            format_bytes(old_value),
-                            format_bytes(new_value)
-                        );
+            let raw = rest.iter().any(|a| a == "--raw");
+            if raw {
+                let db = Database::open(db_path)?;
+                let (entries, stats) = db.diff_branches(&rest[0], &rest[1])?;
+                for e in &entries {
+                    match e {
+                        DiffEntry::Added { key, value } => {
+                            println!("+ {} = {}", format_bytes(key), format_bytes(value));
+                        }
+                        DiffEntry::Removed { key, old_value } => {
+                            println!("- {} = {}", format_bytes(key), format_bytes(old_value));
+                        }
+                        DiffEntry::Modified {
+                            key,
+                            old_value,
+                            new_value,
+                        } => {
+                            println!(
+                                "~ {} : {} -> {}",
+                                format_bytes(key),
+                                format_bytes(old_value),
+                                format_bytes(new_value)
+                            );
+                        }
                     }
                 }
+                println!(
+                    "({} raw change(s); pages_visited={}, skipped_subtrees={})",
+                    entries.len(),
+                    stats.pages_visited,
+                    stats.skipped_subtrees
+                );
+            } else {
+                let db = BranchDb::open(db_path)?;
+                let diff = db.semantic_diff_branches(&rest[0], &rest[1])?;
+                for line in diff.summary_lines(0) {
+                    println!("{line}");
+                }
+                println!(
+                    "({} semantic change(s), {} derived index key(s) omitted; pages_visited={}, skipped_subtrees={})",
+                    diff.total_changes(),
+                    diff.index_key_changes,
+                    diff.stats.pages_visited,
+                    diff.stats.skipped_subtrees
+                );
             }
-            println!(
-                "({} change(s); pages_visited={}, skipped_subtrees={})",
-                entries.len(),
-                stats.pages_visited,
-                stats.skipped_subtrees
-            );
         }
         "merge" => {
             if rest.len() < 2 {
@@ -519,7 +536,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Some("target") => MergeStrategy::PreferTarget,
                 Some(s) => return Err(format!("unknown merge strategy '{s}'").into()),
             };
-            let db = Database::open(db_path)?;
+            let db = BranchDb::open(db_path)?;
             match db.merge(&rest[0], &rest[1], strategy, None) {
                 Ok(MergeResult::AlreadyUpToDate { commit_id }) => {
                     println!("Already up to date at commit #{commit_id}.");
@@ -538,10 +555,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         rest[0], rest[1]
                     );
                 }
-                Err(StorageError::MergeConflict { keys }) => {
-                    eprintln!("Merge conflict on {} key(s):", keys.len());
+                Err(CoreError::Storage(StorageError::MergeConflict { keys })) => {
+                    eprintln!("Merge conflict on {} entity/key(s):", keys.len());
                     for k in keys {
-                        eprintln!("  ! {}", format_bytes(&k));
+                        eprintln!("  ! {}", format_conflict_key(&k));
                     }
                     process::exit(2);
                 }
